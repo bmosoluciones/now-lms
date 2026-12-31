@@ -12,6 +12,8 @@ import textwrap
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import pytest
+
 
 WORKER_SCRIPT = textwrap.dedent(
     """
@@ -167,7 +169,6 @@ def test_initial_setup_session_table_verification_failure(monkeypatch):
     from flask import Flask
     from now_lms import initial_setup
     from unittest.mock import MagicMock
-    import pytest
 
     app = Flask("test_app")
     app.config["TESTING"] = False
@@ -184,3 +185,36 @@ def test_initial_setup_session_table_verification_failure(monkeypatch):
 
     with pytest.raises(RuntimeError, match="Required session table 'flask_sessions' is missing."):
         initial_setup(flask_app=app)
+
+
+@pytest.mark.parametrize("active", [True, False])
+def test_login_survives_late_anonymous_session_write(app, client, db_session, monkeypatch, active):
+    """An anonymous request finishing after login must only update the old session."""
+    from cachelib import SimpleCache
+    from flask_session.cachelib import CacheLibSessionInterface
+
+    from now_lms.auth import proteger_passwd
+    from now_lms.db import Configuracion, Usuario
+
+    interface = CacheLibSessionInterface(app, client=SimpleCache(), permanent=False)
+    monkeypatch.setattr(app, "session_interface", interface)
+    if not active:
+        db_session.query(Configuracion).one().allow_unverified_email_login = True
+    user = Usuario(usuario="raceuser", acceso=proteger_passwd("testpass"), tipo="student", activo=active)
+    db_session.add(user)
+    db_session.commit()
+    user_id = user.get_id()
+
+    with client.session_transaction() as anonymous:
+        anonymous["csrf_token"] = "before-login"
+
+    # A read-only request refreshes storage after login without replacing the browser cookie.
+    with client.session_transaction() as pending:
+        assert pending["csrf_token"] == "before-login"
+        client.post("/user/login", data={"usuario": "raceuser", "acceso": "testpass"})
+        with client.session_transaction() as authenticated:
+            assert authenticated["_user_id"] == user_id
+
+    with client.session_transaction() as restored:
+        assert restored.get("_user_id") == user_id
+        assert restored.sid != pending.sid

@@ -12,7 +12,7 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------------------
 # Third-party libraries
 # ---------------------------------------------------------------------------------------
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 from sqlalchemy.exc import OperationalError
 from werkzeug.wrappers import Response
@@ -58,6 +58,16 @@ def _check_rate_limit(limit_key: str, max_attempts: int, window: int = 60) -> bo
     return True
 
 
+def _iniciar_sesion(identidad: Usuario) -> None:
+    """Aísla la sesión autenticada de escrituras anónimas aún pendientes."""
+    if login_user(identidad):
+        # Flask-Session requiere una sesión no vacía para regenerar el identificador.
+        # Las sesiones nativas de Flask no tienen identificador en el servidor.
+        regenerate = getattr(current_app.session_interface, "regenerate", None)
+        if regenerate is not None:
+            regenerate(session)
+
+
 @user.route("/user/login", methods=["GET", "POST"])
 def inicio_sesion() -> str | Response:
     """Inicio de sesión del usuario."""
@@ -100,7 +110,7 @@ def inicio_sesion() -> str | Response:
                     if config and config.allow_unverified_email_login and not identidad.correo_electronico_verificado:
                         identidad.activo = True
                         database.session.commit()
-                        login_user(identidad)
+                        _iniciar_sesion(identidad)
                         flash(
                             _(
                                 "Su correo electrónico no ha sido verificado. Su acceso a la plataforma está limitado. "
@@ -113,7 +123,7 @@ def inicio_sesion() -> str | Response:
                     return INICIO_SESION
 
                 # Account is active, allow login
-                login_user(identidad)
+                _iniciar_sesion(identidad)
 
                 # Show warning if email is not verified
                 if not identidad.correo_electronico_verificado and config and config.verify_user_by_email:
