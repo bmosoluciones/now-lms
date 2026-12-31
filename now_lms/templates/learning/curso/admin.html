@@ -74,18 +74,17 @@ permitir_docente %}
                                 </li>
                                 <li><span class="dropdown-item-text">{{ _('Publicar') }} {{ _("Curso") }}:</span></li>
                                 <li>
-                                    <a
-                                        href="{{ url_for('course.cambiar_curso_publico', curse=curso.codigo) }}"
-                                        class="text-reset text-decoration-none"
-                                        >{{ _('Quitar del Sitio Web.') }}</a
-                                    >
-                                </li>
-                                <li>
-                                    <a
-                                        href="{{ url_for('course.cambiar_curso_publico', curse=curso.codigo) }}"
-                                        class="text-reset text-decoration-none"
-                                        >{{ _('Agregar al Sitio Web.') }}</a
-                                    >
+                                    {% if curso.publico or curso.estado == "open" %}
+                                    <form method="post" action="{{ url_for('course.cambiar_curso_publico', curse=curso.codigo) }}">
+                                        {{ visibility_form.hidden_tag() }}
+                                        <button type="submit" class="dropdown-item" name="visibility"
+                                                value="{{ 'hide' if curso.publico else 'show' }}">
+                                            {{ _('Retirar del catálogo') if curso.publico else _('Publicar en el catálogo') }}
+                                        </button>
+                                    </form>
+                                    {% else %}
+                                    <span class="dropdown-item-text text-muted">{{ _('Abra el curso para publicarlo.') }}</span>
+                                    {% endif %}
                                 </li>
                                 <li>
                                     <hr class="dropdown-divider" />

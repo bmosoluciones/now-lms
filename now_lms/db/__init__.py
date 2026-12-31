@@ -17,7 +17,7 @@ from cuid2 import Cuid
 from flask import current_app, has_request_context
 from flask_login import UserMixin, current_user
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import event, select
+from sqlalchemy import event, select, true
 from sqlalchemy.exc import SQLAlchemyError
 
 from now_lms.i18n import _
@@ -618,6 +618,12 @@ class EstudianteCurso(database.Model, BaseTabla):
     vigente = database.Column(database.Boolean())
     pago = database.Column(database.String(26), database.ForeignKey("pago.id"), nullable=True, index=True)
 
+    @property
+    def has_paid_access(self) -> bool:
+        """Una inscripción como oyente tiene un registro de pago, pero no concede acceso completo."""
+        payment = database.session.get(Pago, self.pago) if self.pago else None
+        return bool(self.vigente and payment and payment.estado == "completed" and not payment.audit)
+
 
 class Configuracion(database.Model, BaseTabla):
     """Repositorio Central para la configuración de la aplicacion."""
@@ -1100,6 +1106,7 @@ class Evaluation(database.Model, BaseTabla):
     passing_score = database.Column(database.Float(), nullable=False, default=70.0)
     max_attempts = database.Column(database.Integer(), nullable=True)  # null means unlimited
     available_until = database.Column(database.DateTime(), nullable=True)
+    enabled = database.Column(database.Boolean(), nullable=False, default=True, server_default=true())
     reopened_at = database.Column(database.DateTime(), nullable=True)
     reopened_for_user_id = database.Column(database.String(150), database.ForeignKey(LLAVE_FORANEA_USUARIO), nullable=True)
     penalty_percent = database.Column(database.Float(), nullable=True, default=0.0)

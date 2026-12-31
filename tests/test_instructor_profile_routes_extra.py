@@ -319,3 +319,83 @@ def test_evaluation_results_statistics(client, db_session, extra_inst_setup):
     resp = client.get(f"/instructor/evaluations/{evaluation.id}/results")
     assert resp.status_code == 200
     assert b"stud_inst_ex" in resp.data
+
+
+@pytest.mark.parametrize("decision", ["approved", "rejected"])
+def test_review_individual_attempt(client, db_session, extra_inst_setup, decision):
+    from now_lms.db import EstudianteCurso, EvaluationReopenRequest
+    from now_lms.vistas.evaluations import attempt_limit, can_user_attempt_evaluation
+
+    ev = extra_inst_setup["evaluation"]
+    student = extra_inst_setup["student"]
+    db_session.add(EstudianteCurso(curso="C303", usuario=student.usuario, vigente=True))
+    for _ in range(ev.max_attempts):
+        db_session.add(EvaluationAttempt(evaluation_id=ev.id, user_id=student.usuario, score=30, passed=False))
+    item = EvaluationReopenRequest(evaluation_id=ev.id, user_id=student.usuario, justification_text="Prueba individual")
+    db_session.add(item)
+    db_session.commit()
+    path = f"/instructor/reopen/{item.id}"
+    login(client, "inst_inst_ex2")
+    assert client.post(path, data={"decision": decision}).status_code == 403
+    login(client, "inst_inst_ex")
+    assert path in client.get(f"/instructor/evaluations/{ev.id}/results").text
+    assert client.post(path, data={"decision": decision}).status_code == 302
+    client.post(path, data={"decision": "rejected" if decision == "approved" else "approved"})
+    db_session.refresh(item)
+    assert item.status == decision and item.reviewed_at is not None
+    assert attempt_limit(ev, "another") == 3
+    assert can_user_attempt_evaluation(ev, student) == (decision == "approved")
+    login(client, student.usuario)
+    page = client.get("/course/C303/take")
+    assert ("Intentar de nuevo" if decision == "approved" else "Solicitud rechazada") in page.text
+    if decision == "approved":
+        db_session.add(EvaluationAttempt(evaluation_id=ev.id, user_id=student.usuario, score=30, passed=False))
+        db_session.commit()
+        assert not can_user_attempt_evaluation(ev, student)
+
+
+def test_pause_preserves_future_deadline(client, db_session, extra_inst_setup):
+    from datetime import timedelta
+    from now_lms.vistas.evaluations import is_evaluation_available
+
+    ev = extra_inst_setup["evaluation"]
+    deadline = (datetime.now() + timedelta(days=10)).replace(microsecond=0)
+    ev.available_until = deadline
+    db_session.commit()
+    login(client, "inst_inst_ex")
+    from now_lms.db import EstudianteCurso, UserEvent
+
+    db_session.add(EstudianteCurso(curso="C303", usuario="stud_inst_ex", vigente=True))
+    db_session.commit()
+    assert "Habilitada" in client.get("/instructor/evaluations").text
+    for enabled in (False, True):
+        client.post(f"/instructor/evaluations/{ev.id}/toggle")
+        db_session.refresh(ev)
+        assert ev.available_until == deadline
+        assert is_evaluation_available(ev) is enabled
+        events = db_session.query(UserEvent).filter_by(evaluation_id=ev.id).all()
+        assert [event.start_time for event in events] == ([deadline] if enabled else [])
+
+
+def test_edit_deadline_and_clear_it(client, db_session, extra_inst_setup):
+    from now_lms.db import EstudianteCurso, UserEvent
+
+    ev = extra_inst_setup["evaluation"]
+    db_session.add(EstudianteCurso(curso="C303", usuario="stud_inst_ex", vigente=True))
+    db_session.commit()
+    login(client, "inst_inst_ex")
+    path = f"/instructor/evaluations/{ev.id}/edit"
+    assert 'name="available_until"' in client.get(path).text
+    events = db_session.query(UserEvent).filter_by(evaluation_id=ev.id)
+    fields = {"title": ev.title, "passing_score": "70", "max_attempts": "3"}
+    for value in ("2020-01-01T10:00", ""):
+        response = client.post(path, data={**fields, "available_until": value})
+        assert response.status_code == 302
+        db_session.refresh(ev)
+        results = client.get(f"/instructor/evaluations/{ev.id}/results").text
+        if value:
+            assert "Vencida" in results
+            assert ev.available_until == events.one().start_time == datetime.fromisoformat(value)
+        else:
+            assert "Habilitada" in results
+            assert not events.count() and ev.available_until is None

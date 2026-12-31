@@ -274,3 +274,26 @@ def test_can_user_receive_certificate(app, db_session, eval_setup):
     can_receive, reason = can_user_receive_certificate(eval_setup["course_code"], eval_setup["user_id"])
     assert can_receive is True
     assert "Cumple todos los requisitos" in reason
+
+
+def test_completion_requires_resources_and_passing_grade(app, db_session, eval_setup):
+    from flask import get_flashed_messages
+    from now_lms.db import CursoRecurso, CursoRecursoAvance
+    from now_lms.vistas.courses.helpers import _actualizar_avance_curso
+
+    code, username = eval_setup["course_code"], eval_setup["user_id"]
+    exam = Evaluation(section_id=eval_setup["section_id"], title="Examen final")
+    lesson = CursoRecurso(curso=code, seccion=exam.section_id, nombre="Lección", descripcion="Lectura", tipo="text")
+    db_session.add_all([exam, lesson])
+    db_session.flush()
+    db_session.add(CursoRecursoAvance(curso=code, usuario=username, recurso=lesson.id, completado=True))
+    db_session.commit()
+    with app.test_request_context():
+        _actualizar_avance_curso(code, username)
+        assert "Curso completado" not in get_flashed_messages()
+        progress = db_session.query(CursoUsuarioAvance).filter_by(curso=code, usuario=username).one()
+        assert progress.avance == 100 and not progress.completado
+        db_session.add(EvaluationAttempt(evaluation_id=exam.id, user_id=username, passed=True, score=90))
+        db_session.commit()
+        _actualizar_avance_curso(code, username)
+        assert progress.completado

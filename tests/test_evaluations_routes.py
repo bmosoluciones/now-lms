@@ -246,3 +246,4 @@ def test_routes_request_reopen(client, db_session, eval_setup):
     assert reopen_req is not None
     assert reopen_req.justification_text == "Tuve problemas de conexión."
     assert reopen_req.status == "pending"
+    assert "Solicitud de reapertura pendiente" in client.get("/course/EVAL01/take").text

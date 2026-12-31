@@ -20,7 +20,7 @@ from flask import current_app
 # ---------------------------------------------------------------------------------------
 # Local resources
 # ---------------------------------------------------------------------------------------
-from now_lms.db import CursoRecurso, CursoSeccion, Evaluation, UserEvent, database
+from now_lms.db import CursoRecurso, CursoSeccion, EstudianteCurso, Evaluation, UserEvent, database
 from now_lms.i18n import _
 from now_lms.logs import log
 
@@ -46,7 +46,7 @@ def create_events_for_student_enrollment(user_id: str, course_id: str) -> None:
                 database.select(Evaluation)
                 .join(Evaluation.section)
                 .filter(CursoSeccion.curso == course_id)
-                .filter(Evaluation.available_until.is_not(None))
+                .filter(Evaluation.enabled.is_(True), Evaluation.available_until.is_not(None))
             )
             .scalars()
             .all()
@@ -164,48 +164,34 @@ def update_meet_resource_events(resource_id: str) -> None:
 
 
 def update_evaluation_events(evaluation_id: str) -> None:
-    """Update all user events when an evaluation deadline is modified."""
+    """Synchronize deadlines in the current transaction, including students already enrolled."""
+    evaluation = database.session.get(Evaluation, evaluation_id)
+    if not evaluation:
+        return
+    events = database.session.scalars(database.select(UserEvent).filter_by(evaluation_id=evaluation_id)).all()
+    if not evaluation.enabled or not evaluation.available_until:
+        for event in events:
+            database.session.delete(event)
+        return
 
-    def _update_in_background():
-        try:
-            app = current_app._get_current_object()
-            with app.app_context():
-                # Get the updated evaluation
-                evaluation = database.session.execute(
-                    database.select(Evaluation).filter(Evaluation.id == evaluation_id)
-                ).scalar_one_or_none()
-
-                if not evaluation:
-                    return
-
-                # Get all events related to this evaluation
-                events = (
-                    database.session.execute(database.select(UserEvent).filter(UserEvent.evaluation_id == evaluation_id))
-                    .scalars()
-                    .all()
-                )
-
-                updates_made = 0
-                for event in events:
-                    # Update event details
-                    event.title = _("Fecha límite: {title}").format(title=evaluation.title)
-                    event.description = evaluation.description
-                    event.start_time = evaluation.available_until
-                    event.timezone = _get_app_timezone()
-                    updates_made += 1
-
-                database.session.commit()
-                log.info(f"Updated {updates_made} calendar events for evaluation {evaluation_id}")
-
-        except Exception as e:
-            log.error(f"Error updating calendar events for evaluation {evaluation_id}: {e}")
-
-            database.session.rollback()
-
-    # Run update in background thread
-    thread = threading.Thread(target=_update_in_background)
-    thread.daemon = True
-    thread.start()
+    course_id = evaluation.section.curso
+    enrolled = set(database.session.scalars(
+        database.select(EstudianteCurso.usuario).filter_by(curso=course_id, vigente=True)
+    ))
+    for event in events:
+        enrolled.discard(event.user_id)
+    for username in enrolled:
+        event = UserEvent(
+            user_id=username, course_id=course_id, section_id=evaluation.section_id,
+            evaluation_id=evaluation_id, resource_type="evaluation", status="pending"
+        )
+        database.session.add(event)
+        events.append(event)
+    for event in events:
+        event.title = _("Fecha límite: {title}").format(title=evaluation.title)
+        event.description = evaluation.description
+        event.start_time = evaluation.available_until
+        event.timezone = _get_app_timezone()
 
 
 def get_upcoming_events_for_user(user_id: str, limit: int = 5) -> list[UserEvent]:

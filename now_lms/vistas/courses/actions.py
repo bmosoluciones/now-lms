@@ -7,8 +7,9 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------------------
 # Third-party libraries
 # ---------------------------------------------------------------------------------------
-from flask import flash, redirect, request, url_for
-from flask_login import login_required
+from flask import abort, flash, redirect, request, url_for
+from flask_login import current_user, login_required
+from flask_wtf import FlaskForm
 from sqlalchemy import delete
 from werkzeug.wrappers import Response
 
@@ -26,7 +27,7 @@ from now_lms.bi import (
     reorganiza_indice_curso,
     reorganiza_indice_seccion,
 )
-from now_lms.db import CursoRecurso, CursoSeccion, database
+from now_lms.db import CursoRecurso, CursoSeccion, DocenteCurso, database
 from now_lms.i18n import _
 from now_lms.vistas._helpers import safe_commit
 from now_lms.vistas.courses.base import course, VISTA_ADMINISTRAR_CURSO, VISTA_CURSOS
@@ -138,16 +139,21 @@ def cambiar_estatus_curso() -> Response:
     return redirect(url_for(VISTA_ADMINISTRAR_CURSO, course_code=curse))
 
 
-@course.route("/course/change_curse_public")
+@course.route("/course/change_curse_public", methods=["GET", "POST"])
 @login_required
 @perfil_requerido("instructor")
 def cambiar_curso_publico() -> Response:
     """Actualiza el estado público de un curso."""
     curse = request.args.get("curse", "")
-    cambia_curso_publico(
-        id_curso=curse,
-    )
-    invalidar_cache_curso(curse)
+    if request.method == "POST":
+        if not FlaskForm().validate_on_submit() or request.form.get("visibility") not in {"show", "hide"}:
+            abort(400)
+        if current_user.tipo != "admin" and not database.session.scalar(
+            database.select(DocenteCurso.id).filter_by(curso=curse, usuario=current_user.usuario, vigente=True)
+        ):
+            abort(403)
+        cambia_curso_publico(curse, publicar=request.form["visibility"] == "show")
+        invalidar_cache_curso(curse)
     return redirect(url_for(VISTA_ADMINISTRAR_CURSO, course_code=curse))
 
 

@@ -226,3 +226,45 @@ def test_routes_program_certificate(client, db_session, cert_setup):
     response_view = client.get(f"/certificate/program/view/{cert_prog.id}/")
     assert response_view.status_code == 200
     assert b"Certificado de Student" in response_view.data
+
+
+@pytest.mark.parametrize("prefix, suffix", [("", ""), ("program/", "/")])
+def test_qr_encodes_canonical_url(app, client, monkeypatch, prefix, suffix):
+    import qrcode
+    from unittest.mock import Mock
+
+    make = Mock(wraps=qrcode.make)
+    monkeypatch.setattr(qrcode, "make", make)
+    monkeypatch.setitem(app.config, "SERVER_NAME", "campus.example.org")
+    response = client.get(f"/certificate/{prefix}get_as_qr/test-id/", base_url="https://campus.example.org")
+    assert response.mimetype == "image/png"
+    make.assert_called_once_with(f"https://campus.example.org/certificate/{prefix}view/test-id{suffix}", box_size=4)
+
+
+def test_exam_only_course_issues_one_certificate_on_pass(client, db_session, cert_setup):
+    from now_lms.db import CursoSeccion, EstudianteCurso, Evaluation, Question, QuestionOption
+
+    course = cert_setup["curso"]
+    username = cert_setup["student"].usuario
+    course.plantilla_certificado = cert_setup["template"].code
+    section = CursoSeccion(curso=course.codigo, nombre="Final", descripcion="Final", indice=1)
+    db_session.add(section)
+    db_session.add(EstudianteCurso(curso=course.codigo, usuario=username, vigente=True))
+    db_session.flush()
+    exam = Evaluation(section_id=section.id, title="Examen final")
+    db_session.add(exam)
+    db_session.flush()
+    question = Question(evaluation_id=exam.id, text="Dos más dos", type="multiple", order=1)
+    db_session.add(question)
+    db_session.flush()
+    answer = QuestionOption(question_id=question.id, text="Cuatro", is_correct=True)
+    db_session.add(answer)
+    db_session.commit()
+    client.post("/user/login", data={"usuario": username, "acceso": "pass"})
+    url = f"/evaluation/{exam.id}/take"
+    issued = db_session.query(Certificacion).filter_by(curso=course.codigo, usuario=username)
+    assert client.post(url, data={}).status_code == 302
+    assert issued.count() == 0
+    for _ in range(2):
+        assert client.post(url, data={f"question_{question.id}": answer.id}).status_code == 302
+        assert issued.count() == 1

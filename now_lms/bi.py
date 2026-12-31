@@ -233,21 +233,18 @@ def cambia_estado_curso_por_id(id_curso: str | int | None, /, nuevo_estado: str 
             pass
 
 
-def cambia_curso_publico(id_curso: str | int | None = None):
-    """Cambia el estatus publico de un curso."""
-    row = database.session.execute(database.select(Curso).filter(Curso.codigo == id_curso)).first()
-    if row is None:
+def cambia_curso_publico(id_curso: str, publicar: bool):
+    """Guarda la visibilidad solicitada, incluso si se repite el envío."""
+    curso = database.session.execute(database.select(Curso).filter_by(codigo=id_curso)).scalar_one_or_none()
+    if not curso:
         return
-    CURSO = row[0]
-    if CURSO.estado == "open":
-        if CURSO.publico:
-            CURSO.publico = False
-        else:
-            CURSO.publico = True
-            CURSO.modificado_por = current_user.usuario
-            database.session.commit()
-    else:
-        flash(_("No se puede publicar el curso"), "warning")
+    if publicar and curso.estado != "open":
+        flash(_("Abra el curso antes de publicarlo en el catálogo."), "warning")
+        return
+    curso.publico = publicar
+    curso.modificado_por = current_user.usuario
+    database.session.commit()
+    flash(_("Curso publicado en el catálogo.") if publicar else _("Curso retirado del catálogo."), "success")
 
 
 def cambia_seccion_publico(codigo: str | int | None = None):

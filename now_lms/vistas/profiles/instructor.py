@@ -13,8 +13,9 @@ from datetime import datetime
 # ---------------------------------------------------------------------------------------
 # Third-party libraries
 # ---------------------------------------------------------------------------------------
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+from flask_wtf import FlaskForm
 from sqlalchemy import delete, func
 from sqlalchemy.exc import ArgumentError, OperationalError
 from werkzeug.wrappers import Response
@@ -34,6 +35,7 @@ from now_lms.db import (
     EstudianteCurso,
     Evaluation,
     EvaluationAttempt,
+    EvaluationReopenRequest,
     Question,
     QuestionOption,
     Usuario,
@@ -297,15 +299,19 @@ def new_evaluation(course_code: str, section_id: str) -> str | Response:
             is_exam=form.is_exam.data,
             passing_score=float(form.passing_score.data),
             max_attempts=form.max_attempts.data,
+            available_until=form.available_until.data,
             creado_por=current_user.usuario,
         )
 
         try:
             database.session.add(evaluacion)
+            database.session.flush()
+            update_evaluation_events(evaluacion.id)
             database.session.commit()
             flash(_("Evaluación creada correctamente."), "success")
             return redirect(url_for(ROUTE_INSTRUCTOR_EDIT_EVALUATION, course_code=course_code, evaluation_id=evaluacion.id))
         except OperationalError:
+            database.session.rollback()
             flash(_("Error al crear la evaluación."), "danger")
             return redirect(url_for("instructor_profile.course_evaluations", course_code=course_code))
 
@@ -331,7 +337,16 @@ def evaluaciones_lista() -> str:
         curso = database.session.execute(select(Curso).filter_by(codigo=seccion.curso)).scalars().first() if seccion else None
         evaluaciones_con_curso.append({"evaluacion": evaluacion, "seccion": seccion, "curso": curso})
 
-    return render_template("instructor/evaluaciones_lista.html", evaluaciones=evaluaciones_con_curso)
+    pending = dict(database.session.execute(
+        select(EvaluationReopenRequest.evaluation_id, func.count(EvaluationReopenRequest.id))
+        .filter_by(status="pending")
+        .filter(EvaluationReopenRequest.evaluation_id.in_([ev.id for ev in evaluaciones]))
+        .group_by(EvaluationReopenRequest.evaluation_id)
+    ).all())
+    return render_template(
+        "instructor/evaluaciones_lista.html", evaluaciones=evaluaciones_con_curso,
+        pending=pending, now=datetime.now(), toggle_form=FlaskForm()
+    )
 
 
 @instructor_profile.route("/instructor/new-evaluation", methods=["GET"])
@@ -380,12 +395,16 @@ def edit_evaluation(evaluation_id: str) -> str | Response:
         evaluacion.is_exam = form.is_exam.data
         evaluacion.passing_score = float(form.passing_score.data)
         evaluacion.max_attempts = form.max_attempts.data
+        if "available_until" in request.form:
+            evaluacion.available_until = form.available_until.data
 
         try:
+            update_evaluation_events(evaluation_id)
             database.session.commit()
             flash(_("Evaluación actualizada correctamente."), "success")
             return redirect(url_for(ROUTE_INSTRUCTOR_EDIT_EVALUATION, evaluation_id=evaluation_id))
         except OperationalError:
+            database.session.rollback()
             flash(_("Error al actualizar la evaluación."), "danger")
 
     # Get questions for this evaluation
@@ -421,25 +440,15 @@ def toggle_evaluation_status(evaluation_id: str) -> Response:
         flash(_("No tiene permisos para modificar esta evaluación."), "danger")
         return redirect(url_for(ROUTE_INSTRUCTOR_PROFILE_EVALUACIONES_LISTA))
 
-    # Toggle enabled status (assuming we need to add this field to the model)
-    # For now, we'll add a basic implementation
+    if not FlaskForm().validate_on_submit():
+        abort(400)
+    evaluacion.enabled = not evaluacion.enabled
     try:
-        # We'll use available_until field to enable/disable
-        if evaluacion.available_until is None:
-            # Disable by setting past date
-            from datetime import timedelta
-
-            evaluacion.available_until = datetime.now() - timedelta(days=1)
-            flash(_("Evaluación deshabilitada."), "info")
-        else:
-            # Enable by removing the restriction
-            evaluacion.available_until = None
-            flash(_("Evaluación habilitada."), "success")
-
-        database.session.commit()
-        # Update calendar events for this evaluation
         update_evaluation_events(evaluation_id)
+        database.session.commit()
+        flash(_("Evaluación habilitada.") if evaluacion.enabled else _("Evaluación deshabilitada."), "success")
     except OperationalError:
+        database.session.rollback()
         flash(_("Error al cambiar el estado de la evaluación."), "danger")
 
     return redirect(url_for(ROUTE_INSTRUCTOR_PROFILE_EVALUACIONES_LISTA))
@@ -557,6 +566,31 @@ def edit_question(question_id: str) -> str | Response:
     return render_template("instructor/edit_question.html", form=form, question=question, evaluacion=evaluacion)
 
 
+@instructor_profile.route("/instructor/reopen/<request_id>", methods=["POST"])
+@login_required
+@perfil_requerido("instructor")
+def review_reopen(request_id: str) -> Response:
+    """Resolve a pending request once, without changing the class-wide attempt limit."""
+    decision = request.form.get("decision")
+    if decision not in {"approved", "rejected"} or not FlaskForm().validate_on_submit():
+        abort(400)
+    item = database.session.get(EvaluationReopenRequest, request_id, with_for_update=True)
+    if not item:
+        abort(404)
+    if current_user.tipo != "admin" and item.evaluation.creado_por != current_user.usuario:
+        abort(403)
+    evaluation_id = item.evaluation_id
+    if item.status == "pending":
+        item.status = decision
+        item.reviewed_at = datetime.now()
+        item.approved_by = current_user.usuario
+        database.session.commit()
+        flash(_("Se concedió un intento adicional.") if decision == "approved" else _("Solicitud rechazada."), "success")
+    else:
+        flash(_("Esta solicitud ya fue revisada."), "info")
+    return redirect(url_for("instructor_profile.evaluation_results", evaluation_id=evaluation_id))
+
+
 @instructor_profile.route("/instructor/evaluations/<evaluation_id>/results", methods=["GET"])
 @login_required
 @perfil_requerido("instructor")
@@ -603,6 +637,12 @@ def evaluation_results(evaluation_id: str) -> str | Response:
         seccion=seccion,
         attempts=completed_attempts,
         statistics=statistics,
+        now=datetime.now(),
+        review_form=FlaskForm(),
+        pending_requests=database.session.scalars(
+            select(EvaluationReopenRequest).filter_by(evaluation_id=evaluation_id, status="pending")
+            .order_by(EvaluationReopenRequest.timestamp)
+        ).all(),
     )
 
 

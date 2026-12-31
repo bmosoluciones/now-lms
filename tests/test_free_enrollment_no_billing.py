@@ -141,3 +141,25 @@ def test_free_enrollment_succeeds_without_an_address(app, client):
             .first()
         )
         assert enrollment is not None, "free enrollment should have been created without a billing address"
+
+
+def test_audit_without_billing_is_not_a_paid_enrollment(app, client):
+    from now_lms.vistas.evaluation_helpers import can_user_receive_certificate
+
+    _course(app, "AUDIT", pagado=True)
+    with app.app_context():
+        database.session.query(Curso).filter_by(codigo="AUDIT").one().auditable = True
+        database.session.commit()
+    username = "audit@example.test"
+    _student(app, username)
+    _login(client, username)
+    path = "/course/AUDIT/enroll?modo=audit"
+    page = client.get(path)
+    assert page.status_code == 200
+    assert b'name="direccion1"' not in page.data
+    assert b'value="audit"' in page.data
+    client.post(path, data={"nombre": "Test", "apellido": "Audit", "correo_electronico": username})
+    with app.app_context():
+        enrollment = database.session.query(EstudianteCurso).filter_by(curso="AUDIT", usuario=username).one()
+        assert enrollment.vigente and not enrollment.has_paid_access
+        assert "oyente" in can_user_receive_certificate("AUDIT", username)[1]

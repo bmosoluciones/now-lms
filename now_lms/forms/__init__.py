@@ -18,6 +18,7 @@ from flask_wtf.file import FileAllowed, FileField
 from wtforms import (
     BooleanField,
     DateField,
+    DateTimeLocalField,
     DecimalField,
     HiddenField,
     IntegerField,
@@ -30,7 +31,7 @@ from wtforms import (
     TimeField,
 )
 from flask_babel import LazyString
-from wtforms.validators import DataRequired, Length, Optional, ValidationError
+from wtforms.validators import DataRequired, Length, NumberRange, Optional, ValidationError
 from wtforms.widgets import ColorInput, TextArea, html_params
 
 # ---------------------------------------------------------------------------------------
@@ -937,7 +938,10 @@ class EvaluationForm(FlaskForm):
     description = TextAreaField(_l("Descripción"))
     is_exam = BooleanField(_l("Es un examen"))
     passing_score = DecimalField(_l("Puntuación mínima para aprobar"), default=70.0, validators=[DataRequired()])
-    max_attempts = IntegerField(_l("Máximo número de intentos (vacío = ilimitado)"))
+    max_attempts = IntegerField(
+        _l("Máximo número de intentos (vacío = ilimitado)"), validators=[Optional(), NumberRange(min=1)]
+    )
+    available_until = DateTimeLocalField(_l("Fecha límite (opcional)"), validators=[Optional()])
 
 
 class QuestionForm(FlaskForm):
@@ -963,7 +967,9 @@ class QuestionOptionForm(FlaskForm):
 class EvaluationReopenRequestForm(FlaskForm):
     """Formulario para solicitar reabrir una evaluación."""
 
-    justification_text = TextAreaField(_l("Justificación"), validators=[DataRequired()], render_kw={"rows": 4})
+    justification_text = TextAreaField(
+        _l("Justificación"), validators=[DataRequired(), Length(max=1000)], render_kw={"rows": 4, "maxlength": 1000}
+    )
 
 
 class TakeEvaluationForm(FlaskForm):

@@ -60,8 +60,8 @@ set config = config() %}
                                     <strong>{{ _('Instrucciones:') }}</strong>
                                     <ul class="mb-0">
                                         <li>{{ _('Puntuación mínima para aprobar:') }} {{ evaluation.passing_score }}%</li>
-                                        {% if evaluation.max_attempts %}
-                                        <li>{{ _('Número máximo de intentos:') }} {{ evaluation.max_attempts }}</li>
+                                        {% if max_attempts %}
+                                        <li>{{ _('Número máximo de intentos:') }} {{ max_attempts }}</li>
                                         {% else %}
                                         <li>{{ _('Intentos ilimitados') }}</li>
                                         {% endif %} {% if evaluation.available_until %}

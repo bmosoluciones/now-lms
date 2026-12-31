@@ -248,8 +248,7 @@ def certificacion_qr(cert_id: str) -> Response:
     """Generate QR code for certificate verification."""
     import qrcode
 
-    base_url = request.url_root
-    url = base_url + "/certificate/view/" + cert_id
+    url = url_for("certificate.certificado", ulid=cert_id, _external=True)
     qr = qrcode.make(url, box_size=4)
 
     buffer = BytesIO()
@@ -561,8 +560,7 @@ def certificacion_programa_qr(certificate_id: str) -> Response:
     """Generate QR code for program certificate verification."""
     import qrcode
 
-    base_url = request.url_root
-    url = base_url + "/certificate/program/view/" + certificate_id
+    url = url_for("certificate.certificacion_programa", ulid=certificate_id, _external=True)
     qr = qrcode.make(url, box_size=4)
 
     buffer = BytesIO()

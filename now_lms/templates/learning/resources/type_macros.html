@@ -155,8 +155,8 @@ evaluation_attempts=None) %}
                                     <i class="bi bi-clipboard-check me-1" aria-hidden="true"></i> {{ _('Evaluaciones') }}
                                 </div>
                                 {% for eval in section_evaluations %} {% set eval_attempts = evaluation_attempts.get(eval.id,
-                                []) if evaluation_attempts else [] %} {% set last_attempt = eval_attempts[-1] if eval_attempts
-                                else None %} {% set is_completed = last_attempt and last_attempt.submitted_at %}
+                                []) if evaluation_attempts else [] %} {% set last_attempt = eval_attempts|selectattr("score", "number")|sort(attribute="score", reverse=true)|first
+                                %} {% set is_completed = last_attempt and last_attempt.passed %}
 
                                 <a
                                     class="list-group-item list-group-item-action border-0 d-flex align-items-center py-2 px-2 mb-1 rounded"

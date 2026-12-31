@@ -25,11 +25,16 @@
                 <div class="card mb-3">
                     <div class="card-header">{{ seccion.nombre }}</div>
                     <div class="card-body">
-                        {% for recurso in recursos if recurso.seccion == seccion.indice %}
-                        <a href="{{ url_for('resources.pagina_recurso', curso_id=curso.codigo, resource_type=recurso.tipo, codigo=recurso.codigo) }}" class="d-block mb-2">
+                        {% for recurso in recursos if recurso.seccion == seccion.id %}
+                        <a href="{{ url_for('resources.pagina_recurso', curso_id=curso.codigo, resource_type=recurso.tipo, codigo=recurso.id) }}" class="d-block mb-2">
                             {{ recurso.nombre }}
                         </a>
                         {% endfor %}
+                        {% if evaluaciones %}
+                        <ul class="list-group list-group-flush">
+                            {% include "evaluations/section.html" %}
+                        </ul>
+                        {% endif %}
                     </div>
                 </div>
                 {% endfor %}

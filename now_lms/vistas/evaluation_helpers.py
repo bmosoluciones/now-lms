@@ -17,7 +17,7 @@ from sqlalchemy import and_, func
 # ---------------------------------------------------------------------------------------
 # Local resources
 # ---------------------------------------------------------------------------------------
-from now_lms.db import CursoSeccion, Evaluation, EvaluationAttempt, database
+from now_lms.db import CursoSeccion, EstudianteCurso, Evaluation, EvaluationAttempt, Pago, database
 from now_lms.i18n import _
 
 
@@ -159,6 +159,13 @@ def can_user_receive_certificate(course_code: str, user_id: str) -> tuple[bool, 
     Returns:
         tuple: (can_receive, blocking_reason)
     """
+    audit = database.session.scalar(
+        database.select(Pago.audit).join(EstudianteCurso, EstudianteCurso.pago == Pago.id)
+        .filter(EstudianteCurso.curso == course_code, EstudianteCurso.usuario == user_id)
+    )
+    if audit:
+        return False, _("La inscripción como oyente no incluye certificado.")
+
     # Check evaluation completion
     all_evaluations_passed, failed_count, total_evaluations = check_user_evaluations_completed(course_code, user_id)
 

@@ -302,3 +302,21 @@ def test_reducir_indice_seccion_swap_order(app, db_session):
     s2_new = db_session.get(CursoSeccion, s2.id)
     assert s2_new.indice == 1
     assert s1_new.indice == 2
+
+
+def test_catalog_visibility_persists_after_session_ends(app, db_session):
+    from now_lms.db import DocenteCurso
+
+    _crear_instructor(db_session)
+    _crear_curso_minimo(db_session)
+    client = _login_instructor(app)
+    url = "/course/change_curse_public?curse=c_actions"
+    assert client.get(url).status_code == 302
+    assert client.post(url, data={"visibility": "hide"}).status_code == 403
+    db_session.add(DocenteCurso(curso="c_actions", usuario="instr", vigente=True))
+    db_session.commit()
+    assert "Retirar del catálogo" in client.get("/course/c_actions/admin").text
+    for action, expected in (("hide", False), ("hide", False), ("show", True)):
+        assert client.post(url, data={"visibility": action}).status_code == 302
+        db_session.rollback()  # Discard any changes not committed by the view.
+        assert db_session.query(Curso).filter_by(codigo="c_actions").one().publico is expected

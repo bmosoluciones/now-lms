@@ -43,7 +43,7 @@ from now_lms.db import (
 from now_lms.misc import HTML_TAGS
 from now_lms.i18n import _
 from now_lms.logs import log
-from now_lms.vistas.evaluation_helpers import can_user_receive_certificate
+from now_lms.vistas.evaluation_helpers import can_user_receive_certificate, check_user_evaluations_completed
 from .data import SAFE_FILE_EXTENSIONS, DANGEROUS_FILE_EXTENSIONS
 
 _COURSE_CODE_RE = re.compile(r"^[a-zA-Z0-9_.-]+$")
@@ -205,6 +205,9 @@ def _crear_indice_avance_curso(course_code: str) -> None:
 
 def _emitir_certificado(curso_id: str, usuario: str, plantilla: str) -> None:
     """Emite un certificado de finalización para un curso."""
+    existing = database.session.scalar(select(Certificacion.id).filter_by(curso=curso_id, usuario=usuario))
+    if existing:
+        return
     certificado = Certificacion(
         curso=curso_id,
         usuario=usuario,
@@ -242,24 +245,32 @@ def _actualizar_avance_curso(curso_id: str, usuario: str) -> None:
     ).scalar()
 
     _recursos_completados = database.session.execute(
-        select(func.count(CursoRecursoAvance.id)).filter(
+        select(func.count(CursoRecursoAvance.id))
+        .join(CursoRecurso, CursoRecurso.id == CursoRecursoAvance.recurso)
+        .filter(
             CursoRecursoAvance.curso == curso_id,
             CursoRecursoAvance.usuario == usuario,
             CursoRecursoAvance.completado.is_(True),
-            CursoRecursoAvance.requerido == "required",
+            CursoRecurso.curso == curso_id,
+            CursoRecurso.requerido == "required",
         )
     ).scalar()
     log.warning("Required resources: %s, Completed: %s", _recursos_requeridos, _recursos_completados)
 
     _avance.recursos_requeridos = _recursos_requeridos or 0
     _avance.recursos_completados = _recursos_completados or 0
-    _avance.avance = ((_recursos_completados or 0) / (_recursos_requeridos or 1)) * 100
+    _avance.avance = 100 if not _recursos_requeridos else 100 * _recursos_completados / _recursos_requeridos
+    _avance.completado = False
     if _avance.avance >= 100:
-        _avance.completado = True
-        flash(_("Curso completado"), "success")
+        passed, missing, _total = check_user_evaluations_completed(curso_id, usuario)
+        _avance.completado = passed
+        if passed:
+            flash(_("Curso completado"), "success")
+        else:
+            flash(_("Recursos completados. Evaluaciones por aprobar: %(count)d.", count=missing), "info")
         _curso = database.session.execute(select(Curso).filter(Curso.codigo == curso_id)).scalars().first()
         log.warning(_curso)
-        if _curso and _curso.certificado:
+        if passed and _curso and _curso.certificado and _curso.plantilla_certificado:
             can_receive, reason = can_user_receive_certificate(curso_id, usuario)
             if can_receive:
                 _emitir_certificado(curso_id, usuario, _curso.plantilla_certificado)

@@ -88,11 +88,12 @@ def _build_pago_from_form(form, course_obj: Curso, final_price: float) -> Pago:
     pago.nombre = form.nombre.data
     pago.apellido = form.apellido.data
     pago.correo_electronico = form.correo_electronico.data
-    pago.direccion1 = form.direccion1.data
-    pago.direccion2 = form.direccion2.data
-    pago.provincia = form.provincia.data
-    pago.codigo_postal = form.codigo_postal.data
-    pago.pais = form.pais.data
+    if form.requires_billing:
+        pago.direccion1 = form.direccion1.data
+        pago.direccion2 = form.direccion2.data
+        pago.provincia = form.provincia.data
+        pago.codigo_postal = form.codigo_postal.data
+        pago.pais = form.pais.data
     pago.monto = final_price
     pago.metodo = "paypal" if final_price > 0 else "free"
     return pago
@@ -271,7 +272,7 @@ def course_enroll(course_code: str) -> str | Response:
     if not _curso or not _usuario:
         abort(404)
 
-    _modo = request.args.get("modo", "") or request.form.get("modo", "")
+    _modo = request.form.get("modo") or request.args.get("modo", "")
 
     # Check for coupon code in URL or form
     coupon_code = request.args.get("coupon_code", "") or request.form.get("coupon_code", "")
@@ -284,10 +285,9 @@ def course_enroll(course_code: str) -> str | Response:
         flash(pricing.validation_error, "warning")
 
     form = PagoForm()
-    # A free (or fully-discounted) enrollment has nothing to bill, so the
-    # billing address is neither collected nor required. The template hides
-    # those fields for the same condition.
-    form.requires_billing = not _is_free_enrollment(_curso, pricing.final_price)
+    # Collect billing details only for a paid checkout.
+    audit_mode = _is_audit_enrollment(_modo, _curso) and not _is_free_enrollment(_curso, pricing.final_price)
+    form.requires_billing = not audit_mode and not _is_free_enrollment(_curso, pricing.final_price)
     coupon_form = CouponApplicationForm()
 
     # Pre-fill form data only on GET requests to avoid overwriting user submission on POST
@@ -308,6 +308,7 @@ def course_enroll(course_code: str) -> str | Response:
         usuario=_usuario,
         form=form,
         coupon_form=coupon_form,
+        audit_mode=audit_mode,
         applied_coupon=pricing.applied_coupon,
         original_price=pricing.original_price,
         final_price=pricing.final_price,
@@ -318,10 +319,16 @@ def course_enroll(course_code: str) -> str | Response:
 @course.route("/course/<course_code>/take")
 @login_required
 @perfil_requerido("student")
-@cache.cached(key_prefix=cache_key_with_auth_state)  # type: ignore[arg-type]
 def tomar_curso(course_code: str) -> str | Response:
     """Pagina principal del curso."""
     if current_user.tipo == "student":
+        enrollment = database.session.scalar(
+            select(EstudianteCurso).filter_by(curso=course_code, usuario=current_user.usuario, vigente=True)
+        )
+        if not enrollment:
+            flash(_("Inscríbase para acceder al curso."), "info")
+            return redirect(url_for(VISTA_CURSOS, course_code=course_code))
+
         # Get evaluations for this course
         evaluaciones = (
             database.session.execute(select(Evaluation).join(CursoSeccion).filter(CursoSeccion.curso == course_code))
@@ -331,22 +338,26 @@ def tomar_curso(course_code: str) -> str | Response:
 
         # Get user's evaluation attempts
         evaluation_attempts = (
-            database.session.execute(select(EvaluationAttempt).filter_by(user_id=current_user.usuario)).scalars().all()
+            database.session.scalars(
+                select(EvaluationAttempt).filter_by(user_id=current_user.usuario)
+                .filter(EvaluationAttempt.evaluation_id.in_([ev.id for ev in evaluaciones]))
+            ).all()
         )
 
         # Get reopen requests
         reopen_requests = (
-            database.session.execute(select(EvaluationReopenRequest).filter_by(user_id=current_user.usuario)).scalars().all()
+            database.session.scalars(
+                select(EvaluationReopenRequest).filter_by(user_id=current_user.usuario)
+                .filter(EvaluationReopenRequest.evaluation_id.in_([ev.id for ev in evaluaciones]))
+                .order_by(EvaluationReopenRequest.timestamp.desc(), EvaluationReopenRequest.id.desc())
+            ).all()
         )
 
         # Check if user has paid for course (for paid courses)
         curso_obj = database.session.execute(database.select(Curso).filter_by(codigo=course_code)).scalar_one_or_none()
         user_has_paid = True  # Default for free courses
         if curso_obj and curso_obj.pagado:
-            enrollment = database.session.execute(
-                database.select(EstudianteCurso).filter_by(curso=course_code, usuario=current_user.usuario)
-            ).scalar_one_or_none()
-            user_has_paid = bool(enrollment and enrollment.pago)
+            user_has_paid = enrollment.has_paid_access
 
         # Check if user has a certificate for this course
         user_certificate = (
@@ -374,6 +385,7 @@ def tomar_curso(course_code: str) -> str | Response:
             evaluaciones=evaluaciones,
             evaluation_attempts=evaluation_attempts,
             reopen_requests=reopen_requests,
+            now=datetime.now(),
             user_has_paid=user_has_paid,
             user_certificate=user_certificate,
             markdown2html=markdown2html,

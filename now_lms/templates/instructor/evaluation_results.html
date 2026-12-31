@@ -62,6 +62,22 @@
                             </div>
 
                             <div class="card-body">
+                                {% if pending_requests %}
+                                <section class="mb-4">
+                                    <h4>{{ _('Solicitudes de otro intento') }}</h4>
+                                    <p>{{ _('Cada aprobación concede un intento individual y conserva la fecha límite.') }}</p>
+                                    {% for item in pending_requests %}
+                                    <form class="border rounded p-3 mb-2" method="post"
+                                          action="{{ url_for('instructor_profile.review_reopen', request_id=item.id) }}">
+                                        {{ review_form.hidden_tag() }}
+                                        <strong>{{ item.user_id }}</strong>
+                                        <p class="text-break">{{ item.justification_text }}</p>
+                                        <button class="btn btn-success" name="decision" value="approved">{{ _('Conceder un intento') }}</button>
+                                        <button class="btn btn-outline-danger" name="decision" value="rejected">{{ _('Rechazar') }}</button>
+                                    </form>
+                                    {% endfor %}
+                                </section>
+                                {% endif %}
                                 <!-- Statistics Overview -->
                                 <div class="row mb-4">
                                     <div class="col-md-3">
@@ -137,11 +153,9 @@
                                                 </p>
                                                 <p>
                                                      <strong>{{ _('Estado') }}:</strong>
-                                                     {% if evaluacion.available_until %}
-                                                     <span class="badge bg-warning">{{ _('Deshabilitada') }}</span>
-                                                     {% else %}
-                                                     <span class="badge bg-success">{{ _('Habilitada') }}</span>
-                                                    {% endif %}
+                                                     {% with eval=evaluacion %}
+                                                     {% include "instructor/evaluation_status.html" %}
+                                                     {% endwith %}
                                                 </p>
                                             </div>
                                         </div>

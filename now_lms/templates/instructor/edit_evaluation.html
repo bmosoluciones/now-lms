@@ -109,6 +109,11 @@ set config = config() %}
                                             </div>
 
                                             <div class="mb-3">
+                                                {{ form.available_until.label(class="form-label") }}
+                                                {{ form.available_until(class="form-control") }}
+                                                {% for error in form.available_until.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+                                            </div>
+                                            <div class="mb-3">
                                                 {{ form.max_attempts.label(class="form-label") }} {{
                                                 form.max_attempts(class="form-control") }} {{
                                                 render_field_errors(form.max_attempts) }}

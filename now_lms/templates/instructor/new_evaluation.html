@@ -113,6 +113,11 @@
                                     </div>
 
                                     <div class="mb-3">
+                                        {{ form.available_until.label(class="form-label") }}
+                                        {{ form.available_until(class="form-control") }}
+                                        {% for error in form.available_until.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+                                    </div>
+                                    <div class="mb-3">
                                         {{ form.max_attempts.label(class="form-label") }} {{
                                         form.max_attempts(class="form-control") }}
                                         <div class="form-text">{{ _('Deje vacío para permitir intentos ilimitados.') }}</div>
@@ -134,8 +139,7 @@
                                                 curso (si es de pago).') }}
                                             </li>
                                             <li>
-                                                {{ _('Los estudiantes deben completar todos los recursos antes de ver las
-                                                evaluaciones.') }}
+                                                {{ _('Para completar el curso, el estudiante debe terminar los recursos obligatorios y aprobar todas las evaluaciones.') }}
                                             </li>
                                         </ul>
                                     </div>

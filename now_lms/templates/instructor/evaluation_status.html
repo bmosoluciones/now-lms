@@ -1,0 +1,10 @@
+{% if not eval.enabled %}
+<span class="badge bg-secondary">{{ _('Deshabilitada') }}</span>
+{% elif eval.available_until and eval.available_until < now %}
+<span class="badge text-bg-warning">{{ _('Vencida') }}</span>
+{% else %}
+<span class="badge bg-success">{{ _('Habilitada') }}</span>
+{% endif %}
+{% if eval.available_until %}
+<small class="d-block">{{ eval.available_until.strftime('%d/%m/%Y %H:%M') }}</small>
+{% endif %}

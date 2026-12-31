@@ -41,7 +41,7 @@
                                         <small class="text-body-secondary">{{ curso.descripcion_corta }}</small>
                                     </div>
                                 </li>
-                                {% if curso.pagado %} {% if applied_coupon %}
+                                {% if curso.pagado and not audit_mode %} {% if applied_coupon %}
                                 <li class="list-group-item d-flex justify-content-between lh-sm">
                                     <div>
                                         <h6 class="my-0">{{ _('Precio Original') }}</h6>
@@ -139,7 +139,7 @@
                                 {% endif %}
                             </div>
 
-                            {% if curso.pagado %}
+                            {% if curso.pagado and not audit_mode %}
                             <hr class="my-4" />
                             <h4 class="mb-3">{{ _('Código de Cupón') }}</h4>
                             <div class="row g-3">
@@ -162,7 +162,7 @@
                             {% endif %}
 
                             <br />
-                            {% if curso.pagado %} {% if curso.auditable %}
+                            {% if audit_mode %}
                             <button class="w-100 btn btn-warning mb-2" name="modo" value="audit" type="submit">
                                 {{ _('Auditar contenido del curso') }}
                             </button>
@@ -174,7 +174,15 @@
                                 certificación.') }}
                             </p>
                             <br />
-                            {% endif %} {% if final_price == 0 %}
+                            <a href="{{ url_for('course.course_enroll', course_code=curso.codigo) }}">{{ _('Cambiar a inscripción de pago') }}</a>
+                            {% elif curso.pagado %}
+                            {% if curso.auditable and final_price > 0 %}
+                            <a class="btn btn-outline-secondary w-100 mb-2"
+                               href="{{ url_for('course.course_enroll', course_code=curso.codigo, modo='audit') }}">
+                                {{ _('Inscribirse como oyente sin pagar') }}
+                            </a>
+                            {% endif %}
+                            {% if final_price == 0 %}
                             <button class="w-100 btn btn-success" name="modo" value="free" type="submit">
                                 {{ _('¡Inscribirse Gratis con Cupón!') }}
                             </button>
@@ -214,7 +222,7 @@
             }
 
             // Handle Enter key in coupon input
-            document.getElementById("coupon_code").addEventListener("keypress", function (e) {
+            document.getElementById("coupon_code")?.addEventListener("keypress", function (e) {
                 if (e.key === "Enter") {
                     e.preventDefault()
                     applyCoupon()

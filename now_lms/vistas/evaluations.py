@@ -18,7 +18,7 @@ from datetime import datetime
 # ---------------------------------------------------------------------------------------
 # Third-party libraries
 # ---------------------------------------------------------------------------------------
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, has_request_context, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import func
 from werkzeug.wrappers import Response
@@ -74,40 +74,30 @@ def can_user_access_evaluation(evaluation_obj, user) -> bool:
 
     course_code = section.curso
 
-    # Check if user is enrolled in the course
-    inscription = (
-        database.session.execute(database.select(EstudianteCurso).filter_by(curso=course_code, usuario=user.usuario))
-        .scalars()
-        .first()
+    enrollment_query = database.select(EstudianteCurso).filter_by(
+        curso=course_code, usuario=user.usuario, vigente=True
     )
+    if has_request_context() and request.method == "POST":
+        # Serialize submissions and reopen requests for this student, not the whole class.
+        enrollment_query = enrollment_query.with_for_update()
+    inscription = database.session.scalar(enrollment_query)
     if not inscription:
         return False
 
-    # Check if course is paid and user has paid
-
-    course = database.session.execute(database.select(Curso).filter_by(codigo=course_code)).scalars().first()
-    if course and course.pagado:
-        # Check if user has paid for the course
-        enrollment = (
-            database.session.execute(database.select(EstudianteCurso).filter_by(curso=course_code, usuario=user.usuario))
-            .scalars()
-            .first()
-        )
-
-        if not enrollment or not enrollment.pago:
-            return False  # User hasn't paid for paid course
-
-    return True
+    course = database.session.execute(database.select(Curso).filter_by(codigo=course_code)).scalar_one_or_none()
+    return bool(course and (not course.pagado or inscription.has_paid_access))
 
 
 def is_evaluation_available(evaluation_obj) -> bool:
     """Check if evaluation is currently available."""
+    if evaluation_obj.enabled is False:
+        return False
     if evaluation_obj.available_until:
         return datetime.now() <= evaluation_obj.available_until
     return True
 
 
-def get_user_attempts_count(evaluation_id: int, user_id: str) -> int:
+def get_user_attempts_count(evaluation_id: str, user_id: str) -> int:
     """Get the number of attempts a user has made for an evaluation."""
     result = database.session.execute(
         database.select(func.count(EvaluationAttempt.id)).filter_by(evaluation_id=evaluation_id, user_id=user_id)
@@ -115,20 +105,34 @@ def get_user_attempts_count(evaluation_id: int, user_id: str) -> int:
     return result or 0
 
 
+def attempt_limit(evaluation_obj, username: str) -> int | None:
+    """Each approval grants one additional submission to the requesting student only."""
+    if not evaluation_obj.max_attempts:
+        return None
+    approved = database.session.scalar(
+        database.select(func.count(EvaluationReopenRequest.id)).filter_by(
+            evaluation_id=evaluation_obj.id, user_id=username, status="approved"
+        )
+    )
+    return evaluation_obj.max_attempts + approved
+
+
 def can_user_attempt_evaluation(evaluation_obj, user) -> bool:
     """Check if user can attempt the evaluation."""
     if not can_user_access_evaluation(evaluation_obj, user):
         return False
 
+    return _attempt_block_reason(evaluation_obj, user.usuario, attempt_limit(evaluation_obj, user.usuario)) is None
+
+
+def _attempt_block_reason(evaluation_obj, username: str, limit: int | None) -> str | None:
+    if evaluation_obj.enabled is False:
+        return _("El docente ha pausado esta evaluación.")
     if not is_evaluation_available(evaluation_obj):
-        return False
-
-    if evaluation_obj.max_attempts:
-        attempts_count = get_user_attempts_count(evaluation_obj.id, user.usuario)
-        if attempts_count >= evaluation_obj.max_attempts:
-            return False
-
-    return True
+        return _("El plazo de esta evaluación ha vencido.")
+    if limit and get_user_attempts_count(evaluation_obj.id, username) >= limit:
+        return _("No puede realizar más intentos en esta evaluación.")
+    return None
 
 
 def _answer_is_correct(answer) -> bool:
@@ -191,25 +195,10 @@ def _save_question_answers(attempt, evaluation_obj) -> None:
         database.session.add(answer)
 
 
-def _try_issue_certificate(section) -> None:
-    """Attempt to issue a certificate if the user is eligible."""
-    if not section:
-        return
-    from now_lms.vistas.courses import _emitir_certificado
-    from now_lms.vistas.evaluation_helpers import can_user_receive_certificate
-
-    can_receive, _reason = can_user_receive_certificate(section.curso, current_user.usuario)
-    if not can_receive:
-        return
-    curso = database.session.execute(database.select(Curso).filter(Curso.codigo == section.curso)).scalars().first()
-    if curso and curso.certificado and curso.plantilla_certificado:
-        _emitir_certificado(section.curso, current_user.usuario, curso.plantilla_certificado)
-
-
 @evaluation.route("/evaluation/<evaluation_id>/take", methods=["GET", "POST"])
 @login_required
 @perfil_requerido("student")
-def take_evaluation(evaluation_id: int) -> str | Response:
+def take_evaluation(evaluation_id: str) -> str | Response:
     """Take an evaluation."""
     eval_obj = database.session.get(Evaluation, evaluation_id)
     if not eval_obj:
@@ -219,8 +208,10 @@ def take_evaluation(evaluation_id: int) -> str | Response:
         flash(_("No tiene acceso a esta evaluación."), "warning")
         abort(403)
 
-    if not can_user_attempt_evaluation(eval_obj, current_user):
-        flash(_("No puede realizar más intentos en esta evaluación."), "warning")
+    limit = attempt_limit(eval_obj, current_user.usuario)
+    reason = _attempt_block_reason(eval_obj, current_user.usuario, limit)
+    if reason:
+        flash(reason, "warning")
         section = database.session.get(CursoSeccion, eval_obj.section_id)
         return redirect(url_for(ROUTE_COURSE_TOMAR_CURSO, course_code=section.curso))
 
@@ -239,18 +230,21 @@ def take_evaluation(evaluation_id: int) -> str | Response:
 
         if attempt.passed:
             section = database.session.get(CursoSeccion, eval_obj.section_id)
-            _try_issue_certificate(section)
+            if section:
+                from now_lms.vistas.courses.helpers import _actualizar_avance_curso
+
+                _actualizar_avance_curso(section.curso, current_user.usuario)
 
         flash(EVALUATION_SUBMITTED, "success")
         return redirect(url_for("evaluation.evaluation_result", attempt_id=attempt.id))
 
-    return render_template("evaluations/take_evaluation.html", evaluation=eval_obj)
+    return render_template("evaluations/take_evaluation.html", evaluation=eval_obj, max_attempts=limit)
 
 
 @evaluation.route("/evaluation/attempt/<attempt_id>/result", methods=["GET"])
 @login_required
 @perfil_requerido("student")
-def evaluation_result(attempt_id: int) -> str:
+def evaluation_result(attempt_id: str) -> str:
     """Show evaluation attempt result."""
     attempt = database.session.get(EvaluationAttempt, attempt_id)
     if not attempt:
@@ -266,7 +260,7 @@ def evaluation_result(attempt_id: int) -> str:
 @evaluation.route("/evaluation/<evaluation_id>/request-reopen", methods=["GET", "POST"])
 @login_required
 @perfil_requerido("student")
-def request_reopen(evaluation_id: int) -> str | Response:
+def request_reopen(evaluation_id: str) -> str | Response:
     """Request to reopen an evaluation."""
     eval_obj = database.session.get(Evaluation, evaluation_id)
     if not eval_obj:
@@ -278,7 +272,8 @@ def request_reopen(evaluation_id: int) -> str | Response:
 
     # Check if user has exhausted attempts and not passed
     attempts_count = get_user_attempts_count(evaluation_id, current_user.usuario)
-    if not eval_obj.max_attempts or attempts_count < eval_obj.max_attempts:
+    limit = attempt_limit(eval_obj, current_user.usuario)
+    if not limit or attempts_count < limit:
         flash(_("Aún tiene intentos disponibles."), "info")
         section = database.session.get(CursoSeccion, eval_obj.section_id)
         return redirect(url_for(ROUTE_COURSE_TOMAR_CURSO, course_code=section.curso))
@@ -330,6 +325,3 @@ def request_reopen(evaluation_id: int) -> str | Response:
         return redirect(url_for(ROUTE_COURSE_TOMAR_CURSO, course_code=section.curso))
 
     return render_template("evaluations/request_reopen.html", evaluation=eval_obj, form=form)
-
-
-# Instructor routes will be added to the instructor profile blueprint

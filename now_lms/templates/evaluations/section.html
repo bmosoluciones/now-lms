@@ -1,0 +1,50 @@
+{% for ev in evaluaciones|default([]) if ev.section_id == seccion.id %}
+<li class="list-group-item d-flex flex-wrap gap-2 justify-content-between align-items-center">
+    <div>
+        <strong>{{ ev.title }}</strong>
+        <span class="badge text-bg-secondary">{{ _('Examen') if ev.is_exam else _('Quiz') }}</span>
+        {% if ev.available_until %}
+        <small class="d-block">{{ _('Fecha límite') }} · {{ ev.available_until.strftime('%d/%m/%Y %H:%M') }}</small>
+        {% endif %}
+    </div>
+    {% if current_user.tipo == 'student' and permitir_estudiante|default(true) %}
+        {% if curso.pagado and not user_has_paid %}
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('course.course_enroll', course_code=curso.codigo) }}">
+            {{ _('Pasar a inscripción de pago') }}
+        </a>
+        {% else %}
+        {% set attempts = evaluation_attempts|selectattr('evaluation_id', 'equalto', ev.id)|list %}
+        {% set reviews = reopen_requests|selectattr('evaluation_id', 'equalto', ev.id)|list %}
+        {% set extra = reviews|selectattr('status', 'equalto', 'approved')|list|length %}
+        {% set limit = ev.max_attempts + extra if ev.max_attempts else none %}
+        {% set best = attempts|selectattr('score', 'number')|sort(attribute='score', reverse=true)|first %}
+        {% if best %}
+        <a href="{{ url_for('evaluation.evaluation_result', attempt_id=best.id) }}">
+            {{ _('Aprobado') if best.passed else _('No aprobado') }} ({{ "%.1f"|format(best.score) }}%)
+        </a>
+        {% endif %}
+        {% if not ev.enabled %}
+        <span class="badge text-bg-secondary">{{ _('Pausada') }}</span>
+        {% elif ev.available_until and ev.available_until < now %}
+        <span class="badge text-bg-warning">{{ _('Plazo vencido') }}</span>
+        {% elif not limit or attempts|length < limit %}
+        <a class="btn btn-sm btn-outline-primary" href="{{ url_for('evaluation.take_evaluation', evaluation_id=ev.id) }}">
+            {{ _('Realizar evaluación') if not attempts else _('Intentar de nuevo') }}
+            {% if limit %} ({{ attempts|length + 1 }}/{{ limit }}){% endif %}
+        </a>
+        {% elif not best or not best.passed %}
+            {% if reviews and reviews[0].status == 'pending' %}
+            <span class="text-muted">{{ _('Solicitud de reapertura pendiente') }}</span>
+            {% else %}
+            {% if reviews and reviews[0].status == 'rejected' %}
+            <span class="text-muted">{{ _('Solicitud rechazada') }}</span>
+            {% endif %}
+            <a class="btn btn-sm btn-outline-warning" href="{{ url_for('evaluation.request_reopen', evaluation_id=ev.id) }}">
+                {{ _('Solicitar nuevo intento') }}
+            </a>
+            {% endif %}
+        {% endif %}
+        {% endif %}
+    {% endif %}
+</li>
+{% endfor %}
