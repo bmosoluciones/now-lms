@@ -259,7 +259,7 @@ def _actualizar_avance_curso(curso_id: str, usuario: str) -> None:
 
     _avance.recursos_requeridos = _recursos_requeridos or 0
     _avance.recursos_completados = _recursos_completados or 0
-    _avance.avance = 100 if not _recursos_requeridos else 100 * _recursos_completados / _recursos_requeridos
+    _avance.avance = 100 if not _recursos_requeridos else 100 * (_recursos_completados or 0) / _recursos_requeridos
     _avance.completado = False
     if _avance.avance >= 100:
         passed, missing, _total = check_user_evaluations_completed(curso_id, usuario)

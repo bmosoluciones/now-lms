@@ -337,12 +337,13 @@ def evaluaciones_lista() -> str:
         curso = database.session.execute(select(Curso).filter_by(codigo=seccion.curso)).scalars().first() if seccion else None
         evaluaciones_con_curso.append({"evaluacion": evaluacion, "seccion": seccion, "curso": curso})
 
-    pending = dict(database.session.execute(
+    pending_counts = database.session.execute(
         select(EvaluationReopenRequest.evaluation_id, func.count(EvaluationReopenRequest.id))
         .filter_by(status="pending")
         .filter(EvaluationReopenRequest.evaluation_id.in_([ev.id for ev in evaluaciones]))
         .group_by(EvaluationReopenRequest.evaluation_id)
-    ).all())
+    )
+    pending: dict[str, int] = {evaluation_id: count for evaluation_id, count in pending_counts}
     return render_template(
         "instructor/evaluaciones_lista.html", evaluaciones=evaluaciones_con_curso,
         pending=pending, now=datetime.now(), toggle_form=FlaskForm()
