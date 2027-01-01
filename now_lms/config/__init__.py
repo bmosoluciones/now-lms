@@ -193,6 +193,12 @@ CONFIGURACION["SQLALCHEMY_DATABASE_URI"] = environ.get("DATABASE_URL") or SQLITE
 CONFIGURACION["SQLALCHEMY_ENGINE_OPTIONS"] = {
     "pool_pre_ping": True,
 }
+if str(CONFIGURACION["SQLALCHEMY_DATABASE_URI"]).startswith(("postgresql", "mysql")):
+    CONFIGURACION["SQLALCHEMY_ENGINE_OPTIONS"] = {
+        "pool_pre_ping": True,
+        "pool_size": max(1, int(environ.get("NOW_LMS_DB_POOL_SIZE", "5"))),
+        "max_overflow": max(0, int(environ.get("NOW_LMS_DB_MAX_OVERFLOW", "10"))),
+    }
 # Opciones comunes de configuración.
 CONFIGURACION["PRESERVE_CONTEXT_ON_EXCEPTION"] = False
 # Carga de Archivos: https://flask-reuploaded.readthedocs.io/en/latest/configuration/

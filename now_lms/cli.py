@@ -343,7 +343,7 @@ def _run_flask_dev_server(port):
 def _run_gunicorn(port, workers, threads):
     """Start the Gunicorn WSGI server. Raises ImportError if not installed."""
     from gunicorn.app.base import BaseApplication
-    from now_lms.session_config import reset_connections_after_fork
+    from now_lms.session_config import prepare_preloaded_app, reset_connections_after_fork
 
     class StandaloneApplication(BaseApplication):
         """Gunicorn application class for NOW LMS."""
@@ -367,6 +367,7 @@ def _run_gunicorn(port, workers, threads):
         "threads": threads,
         "worker_class": "gthread" if threads > 1 else "sync",
         "preload_app": True,
+        "when_ready": prepare_preloaded_app,
         "post_fork": reset_connections_after_fork,
         "timeout": 120,
         "graceful_timeout": 30,

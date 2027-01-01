@@ -83,6 +83,7 @@ def get_memory_cache_config() -> dict[str, object]:
 
     return {
         "CACHE_TYPE": "FileSystemCache",
+        "CACHE_THRESHOLD": 128,
         "CACHE_DIR": cache_dir,
         "CACHE_DEFAULT_TIMEOUT": 300,
         "CACHE_KEY_PREFIX": CACHE_KEY_PREFIX,

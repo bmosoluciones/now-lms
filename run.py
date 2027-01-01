@@ -80,7 +80,7 @@ if init_app():
                     def load(self):
                         return self.application
 
-                from now_lms.session_config import reset_connections_after_fork
+                from now_lms.session_config import prepare_preloaded_app, reset_connections_after_fork
 
                 options = {
                     "bind": f"0.0.0.0:{PORT}",
@@ -92,6 +92,7 @@ if init_app():
                     # in the master process before worker processes and threads are created.
                     # This prevents session loss and initialization race conditions across threads.
                     "preload_app": True,
+                    "when_ready": prepare_preloaded_app,
                     "post_fork": reset_connections_after_fork,
                     "timeout": 120,
                     "graceful_timeout": 30,

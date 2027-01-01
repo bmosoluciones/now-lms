@@ -7,13 +7,14 @@ Extra comprehensive unit and integration tests for certificates routes (now_lms/
 import os
 from datetime import datetime
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 from sqlalchemy.exc import OperationalError
 
 from now_lms.auth import proteger_passwd
 from now_lms.db import (
     database,
     Usuario,
+    EstudianteCurso,
     Curso,
     Programa,
     Certificacion,
@@ -226,22 +227,31 @@ def test_role_based_certificaciones_listing(client, db_session, extra_cert_setup
 
 def test_pdf_rendering_endpoints(client, db_session, extra_cert_setup):
     """Test serving certificates as PDF for both course and program certifications."""
-    # Mocking flask_weasyprint.render_pdf to avoid needing full external tools or native library dependencies
-    mock_pdf_response = MagicMock()
-    mock_pdf_response.status_code = 200
-    mock_pdf_response.mimetype = "application/pdf"
+    for route, key in (("download", "cert"), ("program/download", "cert_p")):
+        with client.get(f"/certificate/{route}/{extra_cert_setup[key].id}/") as resp:
+            assert resp.status_code == 200
+            assert resp.mimetype == "application/pdf"
+            assert resp.data.startswith(b"%PDF-")
+            assert resp.data.rstrip().endswith(b"%%EOF")
+            assert resp.content_length == len(resp.data)
 
-    # 1. Course PDF download
-    with patch("flask_weasyprint.render_pdf", return_value=mock_pdf_response):
-        resp = client.get(f"/certificate/download/{extra_cert_setup['cert'].id}/")
-        assert resp.status_code == 200
-        # Wait, if render_pdf is successfully mocked, it will return the mock_pdf_response
-        # but since resp is returned from render_pdf, we can assert resp has mimetype application/pdf!
 
-    # 2. Program PDF download
-    with patch("flask_weasyprint.render_pdf", return_value=mock_pdf_response):
-        resp = client.get(f"/certificate/program/download/{extra_cert_setup['cert_p'].id}/")
-        assert resp.status_code == 200
+def test_course_roster_pages(client, db_session, extra_cert_setup):
+    """A tied sort key must not duplicate students between pages."""
+    import re
+
+    for i in range(51):
+        db_session.add(Usuario(usuario=f"row{i}", nombre="Test", acceso="unused", tipo="student",
+                               correo_electronico=f"row{i}@example.org", activo=True))
+    db_session.flush()
+    for i in range(51):
+        db_session.add(EstudianteCurso(usuario=f"row{i}", curso="C202", vigente=True, creado=datetime(2026, 1, 1)))
+    db_session.commit()
+    login(client, "admin_cert_ex")
+    pages = [client.get(f"/course/C202/admin/enrollments?page={i}") for i in (1, 2)]
+    assert all(page.status_code == 200 for page in pages)
+    first, second = [set(re.findall(rb"row[0-9]+@example[.]org", page.data)) for page in pages]
+    assert len(first) == 50 and len(second) == 1 and first.isdisjoint(second)
 
 
 def test_certificate_release_prerequisites_and_validation(client, db_session, extra_cert_setup):

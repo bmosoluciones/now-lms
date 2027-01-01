@@ -274,6 +274,17 @@ def ensure_session_storage(app: Flask) -> None:
         log.warning(f"Session type '{session_type}' — sessions may not persist across threads")
 
 
+def prepare_preloaded_app(_server) -> None:
+    """Share the preloaded object graph without each child dirtying its GC metadata."""
+    import gc
+
+    from sqlalchemy.orm import configure_mappers
+
+    configure_mappers()
+    gc.collect()
+    gc.freeze()
+
+
 def reset_connections_after_fork(_server, _worker) -> None:
     """Discard connection pools inherited by a newly forked Gunicorn worker."""
     # lms_app is already constructed before the embedded Gunicorn application

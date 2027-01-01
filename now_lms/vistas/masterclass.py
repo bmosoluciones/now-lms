@@ -15,7 +15,6 @@ from datetime import datetime
 # ---------------------------------------------------------------------------------------
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
-from slugify import slugify
 from sqlalchemy import and_
 from werkzeug.wrappers import Response
 
@@ -163,6 +162,8 @@ def instructor_create() -> str | Response:
 
     if form.validate_on_submit():
         # Generate slug from title
+        from slugify import slugify
+
         slug = slugify(form.title.data)
         counter = 1
         original_slug = slug
@@ -221,6 +222,8 @@ def instructor_edit(master_class_id: int) -> str | Response:
     if form.validate_on_submit():
         # Update slug if title changed
         if form.title.data != master_class.title:
+            from slugify import slugify
+
             slug = slugify(form.title.data)
             counter = 1
             original_slug = slug

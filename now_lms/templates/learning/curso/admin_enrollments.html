@@ -42,6 +42,17 @@ moderador_asignado(id_curso=curso.codigo) %} {% set permitir_editar = current_us
                                 </div>
                             </div>
                             <div class="card-body">
+                                {% if page > 1 or has_next %}
+                                <nav class="d-flex justify-content-between align-items-center mb-3">
+                                    {% if page > 1 %}
+                                    <a class="btn btn-outline-primary" href="{{ url_for('course.admin_course_enrollments', course_code=curso.codigo, page=page-1) }}">{{ _('Anterior') }}</a>
+                                    {% endif %}
+                                    <span>{{ _('Página') }} {{ page }}</span>
+                                    {% if has_next %}
+                                    <a class="btn btn-outline-primary" href="{{ url_for('course.admin_course_enrollments', course_code=curso.codigo, page=page+1) }}">{{ _('Siguiente') }}</a>
+                                    {% endif %}
+                                </nav>
+                                {% endif %}
                                 {% if enrollments %}
                                 <div class="table-responsive">
                                     <table class="table table-striped">

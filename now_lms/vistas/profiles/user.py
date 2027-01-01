@@ -261,7 +261,7 @@ def payments_history() -> str:
 def download_receipt(payment_id: str) -> Response:
     """Descargar recibo de pago sencillo en PDF."""
     from now_lms.db import Pago, Curso
-    from flask_weasyprint import HTML, render_pdf
+    from now_lms.pdf import render_pdf
 
     pago = database.session.execute(
         database.select(Pago).filter_by(id=payment_id, usuario=current_user.usuario, estado="completed")
@@ -274,4 +274,4 @@ def download_receipt(payment_id: str) -> Response:
 
     html_content = render_template("payments/receipt_pdf.html", pago=pago, curso=curso)
 
-    return render_pdf(HTML(string=html_content), download_filename=f"receipt_{pago.referencia or pago.id}.pdf")
+    return render_pdf(html_content, filename=f"receipt_{pago.referencia or pago.id}.pdf")

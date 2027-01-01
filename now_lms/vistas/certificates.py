@@ -20,6 +20,7 @@ from typing import Any
 # ---------------------------------------------------------------------------------------
 from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
+from jinja2 import Environment
 from sqlalchemy.exc import OperationalError
 from werkzeug.wrappers import Response
 
@@ -41,6 +42,9 @@ from now_lms.db import (
 )
 from now_lms.forms import CertificateForm, EmitCertificateForm
 from now_lms.i18n import _
+from now_lms.pdf import render_pdf
+
+_CERTIFICATE_ENV = Environment(autoescape=True, cache_size=0)
 
 # Template constants
 TEMPLATE_EMITIR_CERTIFICADO = "learning/certificados/emitir_certificado.html"
@@ -264,7 +268,6 @@ def certificacion_qr(cert_id: str) -> Response:
 @certificate.route("/certificate/certificate/<ulid>/", methods=["GET"])
 def certificacion(ulid: str) -> str | Response:
     """Render a certificate based on certification ULID."""
-    from jinja2 import BaseLoader, Environment
 
     row = database.session.execute(database.select(Certificacion).filter_by(id=ulid)).first()
     if row is None:
@@ -285,7 +288,7 @@ def certificacion(ulid: str) -> str | Response:
         return redirect(url_for(HOME_ROUTE))
     usuario = row[0]
 
-    template = Environment(loader=BaseLoader, autoescape=True).from_string(insert_style_in_html(certificado_obj))  # type: ignore[arg-type]
+    template = _CERTIFICATE_ENV.from_string(insert_style_in_html(certificado_obj))  # type: ignore[arg-type]
 
     # Create context with both curso and master_class for template compatibility
     context = {
@@ -310,9 +313,6 @@ def certificacion(ulid: str) -> str | Response:
 @certificate.route("/certificate/download/<ulid>/", methods=["GET"])
 def certificate_serve_pdf(ulid: str) -> Response:
     """Editar categoria."""
-    from flask_weasyprint import HTML, render_pdf
-    from jinja2 import BaseLoader, Environment
-    from weasyprint import CSS
 
     row = database.session.execute(database.select(Certificacion).filter_by(id=ulid)).first()
     if row is None:
@@ -333,7 +333,7 @@ def certificate_serve_pdf(ulid: str) -> Response:
         return redirect(url_for(HOME_ROUTE))
     usuario = row[0]
 
-    rtemplate = Environment(loader=BaseLoader, autoescape=True).from_string(certificado_obj.html)  # type: ignore[arg-type]
+    rtemplate = _CERTIFICATE_ENV.from_string(certificado_obj.html)  # type: ignore[arg-type]
 
     # Create context with both curso and master_class for template compatibility
     context = {
@@ -353,8 +353,12 @@ def certificate_serve_pdf(ulid: str) -> Response:
         context["master_class"] = content
 
     return render_pdf(
-        HTML(string=rtemplate.render(**context)),
-        stylesheets=[CSS(string=certificado_obj.css)],
+        rtemplate.render(**context),
+        css=certificado_obj.css,
+        qr=(
+            url_for("certificate.certificacion_qr", cert_id=ulid, _external=True),
+            url_for("certificate.certificado", ulid=ulid, _external=True),
+        ),
     )
 
 
@@ -635,7 +639,6 @@ class DatabaseSnapshotWrapper:
 @certificate.route("/certificate/program/view/<ulid>/", methods=["GET"])
 def certificacion_programa(ulid: str) -> str:
     """View program certificate."""
-    from jinja2 import BaseLoader, Environment
 
     certificacion_programa_obj = database.session.execute(
         database.select(CertificacionPrograma).filter_by(id=ulid)
@@ -665,7 +668,7 @@ def certificacion_programa(ulid: str) -> str:
     if not usuario:
         abort(404)
 
-    template = Environment(loader=BaseLoader, autoescape=True).from_string(insert_style_in_html(certificado_obj))  # type: ignore
+    template = _CERTIFICATE_ENV.from_string(insert_style_in_html(certificado_obj))  # type: ignore
 
     db_ctx: Any = database
     if certificacion_programa_obj.cursos_snapshot:
@@ -695,9 +698,6 @@ def certificacion_programa(ulid: str) -> str:
 @certificate.route("/certificate/program/download/<ulid>/", methods=["GET"])
 def certificate_programa_serve_pdf(ulid: str) -> Any:
     """Download program certificate as PDF."""
-    from flask_weasyprint import HTML, render_pdf
-    from jinja2 import BaseLoader, Environment
-    from weasyprint import CSS
 
     certificacion_programa_obj = database.session.execute(
         database.select(CertificacionPrograma).filter_by(id=ulid)
@@ -727,7 +727,7 @@ def certificate_programa_serve_pdf(ulid: str) -> Any:
     if not usuario:
         abort(404)
 
-    template = Environment(loader=BaseLoader, autoescape=True).from_string(certificado_obj.html)  # type: ignore
+    template = _CERTIFICATE_ENV.from_string(certificado_obj.html)  # type: ignore
 
     db_ctx: Any = database
     if certificacion_programa_obj.cursos_snapshot:
@@ -751,6 +751,10 @@ def certificate_programa_serve_pdf(ulid: str) -> Any:
     }
 
     return render_pdf(
-        HTML(string=template.render(**context)),
-        stylesheets=[CSS(string=certificado_obj.css)],
+        template.render(**context),
+        css=certificado_obj.css,
+        qr=(
+            url_for("certificate.certificacion_programa_qr", certificate_id=ulid, _external=True),
+            url_for("certificate.certificacion_programa", ulid=ulid, _external=True),
+        ),
     )

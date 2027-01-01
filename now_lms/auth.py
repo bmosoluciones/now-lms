@@ -18,7 +18,6 @@ from typing import Any, Callable
 # ---------------------------------------------------------------------------------------
 # Third-party libraries
 # ---------------------------------------------------------------------------------------
-import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from cryptography.fernet import Fernet
@@ -227,6 +226,8 @@ def descifrar_secreto(hash_value: bytes) -> str | None:
 # ---------------------------------------------------------------------------------------
 def generate_confirmation_token(mail: str) -> str:
     """Generate a confirmation token for email verification."""
+    import jwt
+
     # Python 3.6+ - Numeric literal underscores for readability (10 hours = 36,000 seconds)
     expiration_time = datetime.now(timezone.utc) + timedelta(seconds=36_000)
     data = {"exp": expiration_time, "confirm_id": mail}
@@ -237,6 +238,8 @@ def generate_confirmation_token(mail: str) -> str:
 
 def validate_confirmation_token(token: str) -> bool:
     """Validate a confirmation token and return the result."""
+    import jwt
+
     try:
         secret_key = current_app.secret_key or current_app.config.get("SECRET_KEY") or ""
         data = jwt.decode(token, secret_key, algorithms=["HS512"])
@@ -323,6 +326,8 @@ def send_confirmation_email(user) -> None:
 # ---------------------------------------------------------------------------------------
 def generate_password_reset_token(email: str) -> str:
     """Generate a password reset token."""
+    import jwt
+
     # Python 3.6+ - Numeric literal underscores for readability (1 hour = 3,600 seconds)
     expiration_time = datetime.now(timezone.utc) + timedelta(seconds=3_600)  # 1 hour expiration
     data = {"exp": expiration_time, "reset_email": email, "action": "password_reset"}
@@ -333,6 +338,8 @@ def generate_password_reset_token(email: str) -> str:
 
 def validate_password_reset_token(token: str) -> str | None:
     """Validate a password reset token and return the email if valid."""
+    import jwt
+
     try:
         secret_key = current_app.secret_key or current_app.config.get("SECRET_KEY") or ""
         data = jwt.decode(token, secret_key, algorithms=["HS512"])

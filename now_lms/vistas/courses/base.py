@@ -719,16 +719,29 @@ def admin_course_enrollments(course_code: str) -> str:
         if not instructor_assignment:
             abort(403)
 
-    # Get all enrollments for this course
+    # Fetch one stable page without loading passwords, billing addresses or unused profile fields.
+    from sqlalchemy.orm import load_only
+
+    page = max(1, request.args.get("page", 1, type=int))
+    per_page = 50
     enrollments = database.session.execute(
         database.select(EstudianteCurso, Usuario, Pago)
         .join(Usuario, EstudianteCurso.usuario == Usuario.usuario)
         .outerjoin(Pago, EstudianteCurso.pago == Pago.id)
         .filter(EstudianteCurso.curso == course_code, EstudianteCurso.vigente.is_(True))
-        .order_by(EstudianteCurso.creado.desc())
+        .options(
+            load_only(Usuario.usuario, Usuario.nombre, Usuario.apellido, Usuario.correo_electronico),
+            load_only(Pago.metodo, Pago.estado, Pago.monto, Pago.moneda),
+        )
+        .order_by(EstudianteCurso.creado.desc(), EstudianteCurso.id.desc())
+        .offset((page - 1) * per_page)
+        .limit(per_page + 1)
     ).all()
 
-    return render_template("learning/curso/admin_enrollments.html", curso=_curso, enrollments=enrollments)
+    return render_template(
+        "learning/curso/admin_enrollments.html", curso=_curso, enrollments=enrollments[:per_page],
+        page=page, has_next=len(enrollments) > per_page,
+    )
 
 
 @course.route("/course/<course_code>/admin/unenroll/<student_username>", methods=["POST"])
