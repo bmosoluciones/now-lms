@@ -271,6 +271,9 @@ def marcar_recurso_completado(curso_id: str, resource_type: str, codigo: str) ->
         flash(NO_AUTORIZADO_MSG, "warning")
         return abort(403)
 
+    if not database.session.scalar(select(CursoRecurso.id).filter_by(id=codigo, curso=curso_id)):
+        abort(404)
+
     avance = (
         database.session.execute(
             select(CursoRecursoAvance).filter_by(usuario=current_user.usuario, curso=curso_id, recurso=codigo)

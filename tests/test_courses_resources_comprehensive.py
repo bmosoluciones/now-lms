@@ -635,3 +635,19 @@ def test_resource_edit_get_requests_and_errors(client_instructor, db_session, re
             follow_redirects=False
         )
         assert resp.status_code == 302  # Redirects on error
+
+
+def test_completion_rejects_resource_from_another_course(client_student, db_session, resources_setup):
+    other = Curso(estado="open", codigo="OTHER", nombre="Other", descripcion="Other", descripcion_corta="Other")
+    db_session.add(other)
+    db_session.flush()
+    section = CursoSeccion(curso=other.codigo, nombre="Other", descripcion="Other", indice=1)
+    db_session.add(section)
+    db_session.flush()
+    resource = CursoRecurso(curso=other.codigo, seccion=section.id, nombre="Other", tipo="text", indice=1, descripcion="Other")
+    db_session.add(resource)
+    db_session.commit()
+
+    response = client_student.post(f"/course/RES101/resource/text/{resource.id}/complete")
+    assert response.status_code == 404
+    assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id).count() == 0

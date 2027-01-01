@@ -48,27 +48,16 @@ permitir_docente %}
                             </button>
                             <ul class="dropdown-menu">
                                 <li><span class="dropdown-item-text text-start">{{ _('Cambiar status:') }}</span></li>
+                                {% for status, label in [('draft', _('Borrador')), ('open', _('Abierto')), ('closed', _('Cerrado'))] %}
                                 <li>
-                                    <a
-                                        href="{{ url_for('course.cambiar_estatus_curso', curse=curso.codigo, status='draft') }}"
-                                        class="text-reset text-decoration-none"
-                                        >{{ _('Borrador') }}</a
-                                    >
+                                    <form method="post" action="{{ url_for('course.cambiar_estatus_curso', curse=curso.codigo) }}">
+                                        {{ visibility_form.hidden_tag() }}
+                                        <button type="submit" class="dropdown-item" name="status" value="{{ status }}">
+                                            {{ label }}
+                                        </button>
+                                    </form>
                                 </li>
-                                <li>
-                                    <a
-                                        href="{{ url_for('course.cambiar_estatus_curso', curse=curso.codigo, status='open') }}"
-                                        class="text-reset text-decoration-none"
-                                        >{{ _("Abierto") }}</a
-                                    >
-                                </li>
-                                <li>
-                                    <a
-                                        href="{{ url_for('course.cambiar_estatus_curso', curse=curso.codigo, status='closed') }}"
-                                        class="text-reset text-decoration-none"
-                                        >{{ _("Cerrado") }}</a
-                                    >
-                                </li>
+                                {% endfor %}
                                 <li>
                                     <hr class="dropdown-divider" />
                                 </li>
