@@ -651,3 +651,26 @@ def test_completion_rejects_resource_from_another_course(client_student, db_sess
     response = client_student.post(f"/course/RES101/resource/text/{resource.id}/complete")
     assert response.status_code == 404
     assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id).count() == 0
+
+
+def test_lesson_renders_working_completion_form(app, client_student, db_session, resources_setup):
+    import re
+
+    app.config["WTF_CSRF_ENABLED"] = True
+    resource = CursoRecurso(
+        curso="RES101", seccion=resources_setup["section"].id, nombre="Lesson", tipo="text",
+        indice=1, descripcion="Lesson", requerido="required"
+    )
+    db_session.add(resource)
+    db_session.commit()
+    url = f"/course/RES101/resource/text/{resource.id}"
+    page = client_student.get(url)
+    assert page.status_code == 200
+    form = page.text.split(f'<form method="post" action="{url}/complete">')[1].split("</form>")[0]
+    token = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', form)
+    assert token and '<button type="submit"' in form
+    assert client_student.post(f"{url}/complete").status_code == 400
+    result = client_student.post(f"{url}/complete", data={"csrf_token": token.group(1)}, follow_redirects=True)
+    assert result.status_code == 200
+    assert "Recurso Completado" in result.text
+    assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id, usuario="res_student").one().completado

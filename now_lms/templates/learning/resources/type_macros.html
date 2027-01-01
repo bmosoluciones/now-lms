@@ -1,4 +1,4 @@
-{% set current_theme = current_theme() %} {% macro nav_footer(indice=None, curso=None, type=None, codigo=None, avance=None,
+{% set current_theme = current_theme() %} {% macro nav_footer(completion_form, indice=None, curso=None, type=None, codigo=None, avance=None,
 recurso_completado=False) -%}
 <div class="container mt-4">
     <div class="card shadow-sm">
@@ -26,11 +26,12 @@ recurso_completado=False) -%}
 
                 <div class="col-md-4 text-center">
                     {% if not recurso_completado %}
-                    <a
-                        href="{{ url_for('resources.marcar_recurso_completado', curso_id=curso, resource_type=type, codigo=codigo) }}"
-                        class="btn btn-success btn-lg"
-                        ><i class="bi bi-check-circle me-2" aria-hidden="true"></i>{{ _('Marcar Completado') }}</a
-                    >
+                    <form method="post" action="{{ url_for('resources.marcar_recurso_completado', curso_id=curso, resource_type=type, codigo=codigo) }}">
+                        {{ completion_form.hidden_tag() }}
+                        <button type="submit" class="btn btn-success btn-lg">
+                            <i class="bi bi-check-circle me-2" aria-hidden="true"></i>{{ _('Marcar Completado') }}
+                        </button>
+                    </form>
                     {% else %}
                     <button type="button" class="btn btn-success btn-lg" disabled>
                         <i class="bi bi-check-circle-fill me-2" aria-hidden="True"></i>{{ _('Recurso Completado') }}
