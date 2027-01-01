@@ -14,7 +14,7 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------------------
 from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError, PendingRollbackError
 from werkzeug.wrappers import Response
 
 # ---------------------------------------------------------------------------------------
@@ -161,6 +161,8 @@ def crear_cuenta() -> str | Response:
         return panel_de_usuario()
 
     form = LogonForm()
+    # Public registration uses the email address as the username.
+    form.usuario.data = form.correo_electronico.data
     config_result = database.session.execute(database.select(Configuracion)).first()
     config = config_result[0] if config_result else None
     if form.validate_on_submit():
@@ -174,10 +176,7 @@ def crear_cuenta() -> str | Response:
             activo=False,
             creado_por=form.correo_electronico.data,
         )
-        from sqlalchemy.exc import PendingRollbackError
-
         try:
-
             database.session.add(usuario_)
             database.session.commit()
             log.info(f"User account created: {usuario_.usuario}")
@@ -193,10 +192,8 @@ def crear_cuenta() -> str | Response:
                 )
 
             return INICIO_SESION
-        except OperationalError:
-            flash(ACCOUNT_CREATION_ERROR_MSG, "warning")
-            return redirect("/")
-        except PendingRollbackError:
+        except (IntegrityError, OperationalError, PendingRollbackError):
+            database.session.rollback()
             flash(ACCOUNT_CREATION_ERROR_MSG, "warning")
             return redirect("/")
     return render_template("auth/logon.html", form=form, titulo=_("Crear cuenta - NOW LMS"))
@@ -225,9 +222,10 @@ def crear_usuario() -> str | Response:
             database.session.commit()
             flash(_("Usuario creado exitosamente."), "success")
             return redirect(url_for("user_profile.usuario", id_usuario=form.usuario.data))
-        except OperationalError:
+        except (IntegrityError, OperationalError):
+            database.session.rollback()
             flash(ACCOUNT_CREATION_ERROR_MSG, "warning")
-            return redirect("/new_user")
+            return redirect(url_for("user.crear_usuario"))
     else:
         return render_template(
             "learning/nuevo_usuario.html",

@@ -234,3 +234,19 @@ def test_e2e_user_login_form_display(app, db_session):
     assert resp_form.status_code == 200
     # Verificar que contiene elementos del formulario
     assert b"usuario" in resp_form.data.lower() or b"username" in resp_form.data.lower()
+
+
+def test_public_registration_uses_visible_fields_and_handles_duplicate_email(client, db_session):
+    config = db_session.query(Configuracion).one()
+    config.verify_user_by_email = False
+    db_session.commit()
+    email = "learner@example.com"
+    fields = {"nombre": "Ana", "apellido": "Test", "correo_electronico": email, "acceso": "synthetic-password"}
+    response = client.post("/user/logon", data=fields)
+    assert response.status_code == 302
+    assert response.location.endswith("/user/login")
+    assert client.post("/user/logon", data=fields).status_code == 302
+    student = db_session.query(Usuario).filter_by(correo_electronico=email).one()
+    assert student.usuario == email
+    assert student.tipo == "student"
+    assert not student.correo_electronico_verificado
