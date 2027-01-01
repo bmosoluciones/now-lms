@@ -181,7 +181,7 @@ evaluation_attempts=None) %}
                                         <!-- {{ _('Información de intentos') }} -->
                                         {% if eval.max_attempts %}
                                         <div class="small text-muted">
-                                            {{ eval_attempts | length }}/{{ eval.max_attempts }} {{ _('intentos') }}
+                                            {{ eval_attempts | length }}/{{ current_attempt_limit(eval) }} {{ _('intentos') }}
                                         </div>
                                         {% elif eval_attempts %}
                                         <div class="small text-muted">{{ eval_attempts | length }} {{ _('intentos') }}</div>

@@ -117,6 +117,14 @@ def attempt_limit(evaluation_obj, username: str) -> int | None:
     return evaluation_obj.max_attempts + approved
 
 
+@evaluation.app_template_global()
+def current_attempt_limit(evaluation_obj: Evaluation) -> int | None:
+    """Use the same personal allowance in lesson navigation and on submission."""
+    if not current_user.is_authenticated:
+        return evaluation_obj.max_attempts
+    return attempt_limit(evaluation_obj, current_user.usuario)
+
+
 def can_user_attempt_evaluation(evaluation_obj, user) -> bool:
     """Check if user can attempt the evaluation."""
     if not can_user_access_evaluation(evaluation_obj, user):

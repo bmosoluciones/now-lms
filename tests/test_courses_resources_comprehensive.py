@@ -653,10 +653,10 @@ def test_completion_rejects_resource_from_another_course(client_student, db_sess
     assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id).count() == 0
 
 
-def test_lesson_renders_working_completion_form(app, client_student, db_session, resources_setup):
+def test_lesson_renders_working_completion_form(app, client_student, db_session, resources_setup, monkeypatch):
     import re
 
-    app.config["WTF_CSRF_ENABLED"] = True
+    monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", True)
     resource = CursoRecurso(
         curso="RES101", seccion=resources_setup["section"].id, nombre="Lesson", tipo="text",
         indice=1, descripcion="Lesson", requerido="required"
@@ -674,3 +674,40 @@ def test_lesson_renders_working_completion_form(app, client_student, db_session,
     assert result.status_code == 200
     assert "Recurso Completado" in result.text
     assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id, usuario="res_student").one().completado
+
+
+def test_lesson_counts_only_personal_approved_retakes(client_student, db_session, resources_setup):
+    from now_lms.db import Evaluation, EvaluationReopenRequest
+
+    section = resources_setup["section"]
+    resource = CursoRecurso(curso=section.curso, seccion=section.id, nombre="Text", tipo="text", indice=1, descripcion="Text")
+    exam = Evaluation(section_id=section.id, title="Final", max_attempts=1)
+    db_session.add_all([resource, exam])
+    db_session.flush()
+    for student, status in (("res_student", "approved"), ("res_student", "rejected"), ("res_admin", "approved")):
+        db_session.add(
+            EvaluationReopenRequest(evaluation_id=exam.id, user_id=student, status=status, justification_text="Test")
+        )
+    db_session.commit()
+    page = client_student.get(f"/course/RES101/resource/text/{resource.id}")
+    assert page.status_code == 200
+    assert "0/2 intentos" in page.text
+    db_session.refresh(exam)
+    assert exam.max_attempts == 1
+
+
+def test_unenrollment_revokes_private_lesson_and_completion(client_student, db_session, resources_setup):
+    section = resources_setup["section"]
+    resource = CursoRecurso(
+        curso=section.curso, seccion=section.id, nombre="Private", tipo="text", indice=1, descripcion="Text", publico=False
+    )
+    db_session.add(resource)
+    db_session.commit()
+    url = f"/course/RES101/resource/text/{resource.id}"
+    assert client_student.get(url).status_code == 200
+    enrollment = db_session.query(EstudianteCurso).filter_by(curso="RES101", usuario="res_student").one()
+    enrollment.vigente = False
+    db_session.commit()
+    assert client_student.get(url).status_code == 403
+    assert client_student.post(f"{url}/complete").status_code == 403
+    assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id).count() == 0
