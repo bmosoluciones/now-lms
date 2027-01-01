@@ -55,7 +55,7 @@ def _validate_slug_unique(slug: str, exclude_id: str | None = None) -> bool:
 
 
 @custom_pages.route("/page/<slug>", methods=["GET"])
-@cache.cached(timeout=300)
+@cache.memoize(timeout=300)
 def view_page(slug: str) -> str | Response:
     """View a custom page by slug."""
     if any(c in slug for c in ["/", "\\", ".", "$"]):

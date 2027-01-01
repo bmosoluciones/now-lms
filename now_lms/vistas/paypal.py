@@ -40,7 +40,7 @@ CONTENT_TYPE_JSON = "application/json"
 paypal = Blueprint("paypal", __name__, template_folder=DIRECTORIO_PLANTILLAS, url_prefix="/paypal_checkout")
 
 
-@cache.cached(timeout=50)
+@cache.memoize(timeout=50)
 def check_paypal_enabled() -> bool:
     """Check if PayPal payments are enabled."""
     try:
@@ -54,7 +54,7 @@ def check_paypal_enabled() -> bool:
         return False
 
 
-@cache.cached(timeout=50)
+@cache.memoize(timeout=50)
 def get_site_currency() -> str:
     """Get the site's default currency from configuration."""
     try:
