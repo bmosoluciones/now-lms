@@ -241,7 +241,7 @@ def test_course_roster_pages(client, db_session, extra_cert_setup):
     import re
 
     for i in range(51):
-        db_session.add(Usuario(usuario=f"row{i}", nombre="Test", acceso="unused", tipo="student",
+        db_session.add(Usuario(usuario=f"row{i}", nombre="Test", acceso=b"unused", tipo="student",
                                correo_electronico=f"row{i}@example.org", activo=True))
     db_session.flush()
     for i in range(51):

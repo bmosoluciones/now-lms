@@ -30,6 +30,7 @@ def seed():
         Certificado,
         Curso,
         CursoSeccion,
+        CursoRecurso,
         EstudianteCurso,
         Evaluation,
         Usuario,
@@ -84,6 +85,26 @@ def seed():
         section = CursoSeccion(curso="RAM", nombre="Sección", descripcion="Prueba", indice=1)
         db.session.add(section)
         db.session.flush()
+        directory = Path(lms_app.upload_set_config["files"].destination).resolve()
+        assert directory.is_relative_to(Path.cwd())
+        directory.mkdir(parents=True, exist_ok=True)
+        with (directory / "large.pdf").open("wb") as attachment:
+            attachment.truncate(8 * 1024 * 1024)
+        db.session.add(
+            CursoRecurso(
+                id="ATT",
+                curso="RAM",
+                seccion=section.id,
+                tipo="text",
+                nombre="Archivo",
+                descripcion="Adjunto",
+                requerido="required",
+                indice=1,
+                publico=False,
+                base_doc_url="files",
+                doc="large.pdf",
+            )
+        )
         db.session.add(Evaluation(id="Q1", section_id=section.id, title="Examen"))
         db.session.add(Certificacion(id="01JRAM00000000000000000001", curso="RAM", usuario="test0", certificado="BENCH"))
         db.session.add(
@@ -191,7 +212,11 @@ def benchmark(root, env, args):
         before = time.perf_counter()
         conn.request("POST" if user else "GET", path, body=data, headers=headers)
         response = conn.getresponse()
-        content = response.read()
+        if path.endswith("/files/ATT"):
+            assert sum(map(len, iter(lambda: response.read(65536), b""))) == 8 * 1024 * 1024
+            content = b""
+        else:
+            content = response.read()
         conn.close()
         assert response.status in ((200, 302, 303) if user else (200,)), (path, response.status, content[:80])
         if path == pdf or "receipt" in path:
@@ -241,6 +266,7 @@ def benchmark(root, env, args):
         phase("parallel", pdf, student, count=4, parallel=4)
         phase("receipt", "/payments/receipt/PAY", student)
         admin, _ = phase("admin", "/user/login", user="lms-admin")
+        phase("attachment", "/course/RAM/files/ATT", student)
         phase("roster", "/course/RAM/admin/enrollments", admin)
         print(
             json.dumps(
