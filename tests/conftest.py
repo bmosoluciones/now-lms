@@ -170,9 +170,6 @@ def app(_session_real_app):
             except Exception:
                 pass
             database.session.remove()
-            # Keep pg8000 protocol state local to each test across full schema truncations.
-            if database.engine.dialect.driver == "pg8000":
-                database.engine.dispose()
 
 
 @pytest.fixture(scope="function")
