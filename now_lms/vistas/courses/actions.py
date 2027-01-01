@@ -126,16 +126,26 @@ def elimina_logo(course_code: str) -> Response:
     return redirect(url_for("course.editar_curso", course_code=course_code))
 
 
-@course.route("/course/change_curse_status")
+def _require_course_manager(course_code: str) -> None:
+    if current_user.tipo != "admin" and not database.session.scalar(
+        database.select(DocenteCurso.id).filter_by(curso=course_code, usuario=current_user.usuario, vigente=True)
+    ):
+        abort(403)
+
+
+@course.route("/course/change_curse_status", methods=["GET", "POST"])
 @login_required
 @perfil_requerido("instructor")
 def cambiar_estatus_curso() -> Response:
     """Actualiza el estatus de un curso."""
-    cambia_estado_curso_por_id(
-        request.args.get("curse"), nuevo_estado=request.args.get("status"), usuario=request.args.get("usuario")
-    )
     curse = request.args.get("curse", "")
-    invalidar_cache_curso(curse)
+    if request.method == "POST":
+        status = request.form.get("status")
+        if not FlaskForm().validate_on_submit() or status not in {"draft", "open", "closed"}:
+            abort(400)
+        _require_course_manager(curse)
+        cambia_estado_curso_por_id(curse, nuevo_estado=status, usuario=current_user.usuario)
+        invalidar_cache_curso(curse)
     return redirect(url_for(VISTA_ADMINISTRAR_CURSO, course_code=curse))
 
 
@@ -148,10 +158,7 @@ def cambiar_curso_publico() -> Response:
     if request.method == "POST":
         if not FlaskForm().validate_on_submit() or request.form.get("visibility") not in {"show", "hide"}:
             abort(400)
-        if current_user.tipo != "admin" and not database.session.scalar(
-            database.select(DocenteCurso.id).filter_by(curso=curse, usuario=current_user.usuario, vigente=True)
-        ):
-            abort(403)
+        _require_course_manager(curse)
         cambia_curso_publico(curse, publicar=request.form["visibility"] == "show")
         invalidar_cache_curso(curse)
     return redirect(url_for(VISTA_ADMINISTRAR_CURSO, course_code=curse))

@@ -635,3 +635,79 @@ def test_resource_edit_get_requests_and_errors(client_instructor, db_session, re
             follow_redirects=False
         )
         assert resp.status_code == 302  # Redirects on error
+
+
+def test_completion_rejects_resource_from_another_course(client_student, db_session, resources_setup):
+    other = Curso(estado="open", codigo="OTHER", nombre="Other", descripcion="Other", descripcion_corta="Other")
+    db_session.add(other)
+    db_session.flush()
+    section = CursoSeccion(curso=other.codigo, nombre="Other", descripcion="Other", indice=1)
+    db_session.add(section)
+    db_session.flush()
+    resource = CursoRecurso(curso=other.codigo, seccion=section.id, nombre="Other", tipo="text", indice=1, descripcion="Other")
+    db_session.add(resource)
+    db_session.commit()
+
+    response = client_student.post(f"/course/RES101/resource/text/{resource.id}/complete")
+    assert response.status_code == 404
+    assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id).count() == 0
+
+
+def test_lesson_renders_working_completion_form(app, client_student, db_session, resources_setup, monkeypatch):
+    import re
+
+    monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", True)
+    resource = CursoRecurso(
+        curso="RES101", seccion=resources_setup["section"].id, nombre="Lesson", tipo="text",
+        indice=1, descripcion="Lesson", requerido="required"
+    )
+    db_session.add(resource)
+    db_session.commit()
+    url = f"/course/RES101/resource/text/{resource.id}"
+    page = client_student.get(url)
+    assert page.status_code == 200
+    form = page.text.split(f'<form method="post" action="{url}/complete">')[1].split("</form>")[0]
+    token = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', form)
+    assert token and '<button type="submit"' in form
+    assert client_student.post(f"{url}/complete").status_code == 400
+    result = client_student.post(f"{url}/complete", data={"csrf_token": token.group(1)}, follow_redirects=True)
+    assert result.status_code == 200
+    assert "Recurso Completado" in result.text
+    assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id, usuario="res_student").one().completado
+
+
+def test_lesson_counts_only_personal_approved_retakes(client_student, db_session, resources_setup):
+    from now_lms.db import Evaluation, EvaluationReopenRequest
+
+    section = resources_setup["section"]
+    resource = CursoRecurso(curso=section.curso, seccion=section.id, nombre="Text", tipo="text", indice=1, descripcion="Text")
+    exam = Evaluation(section_id=section.id, title="Final", max_attempts=1)
+    db_session.add_all([resource, exam])
+    db_session.flush()
+    for student, status in (("res_student", "approved"), ("res_student", "rejected"), ("res_admin", "approved")):
+        db_session.add(
+            EvaluationReopenRequest(evaluation_id=exam.id, user_id=student, status=status, justification_text="Test")
+        )
+    db_session.commit()
+    page = client_student.get(f"/course/RES101/resource/text/{resource.id}")
+    assert page.status_code == 200
+    assert "0/2 intentos" in page.text
+    db_session.refresh(exam)
+    assert exam.max_attempts == 1
+
+
+def test_unenrollment_revokes_private_lesson_and_completion(client_student, db_session, resources_setup):
+    section = resources_setup["section"]
+    resource = CursoRecurso(
+        curso=section.curso, seccion=section.id, nombre="Private", tipo="text", indice=1, descripcion="Text", publico=False
+    )
+    db_session.add(resource)
+    db_session.commit()
+    url = f"/course/RES101/resource/text/{resource.id}"
+    assert client_student.get(url).status_code == 200
+    enrollment = db_session.query(EstudianteCurso).filter_by(curso="RES101", usuario="res_student").one()
+    enrollment.vigente = False
+    db_session.commit()
+    assert client_student.get(url).status_code == 403
+    assert client_student.post(f"{url}/complete").status_code == 403
+    assert db_session.query(CursoRecursoAvance).filter_by(recurso=resource.id).count() == 0

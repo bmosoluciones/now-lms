@@ -36,6 +36,7 @@ from flask import (
 )
 from flask_login import current_user, login_required
 from flask_uploads import UploadNotAllowed
+from flask_wtf import FlaskForm
 from sqlalchemy import func
 from sqlalchemy.exc import OperationalError
 from ulid import ULID
@@ -254,6 +255,7 @@ def pagina_recurso(curso_id: str, resource_type: str, codigo: str) -> str:
             secciones=SECCIONES,
             indice=INDICE,
             recurso_completado=recurso_completado,
+            completion_form=FlaskForm(),
             user_progress=user_progress,
             evaluaciones=evaluaciones,
             evaluation_attempts=evaluation_attempts,
@@ -270,6 +272,11 @@ def marcar_recurso_completado(curso_id: str, resource_type: str, codigo: str) ->
     if current_user.tipo != "student" or not verifica_estudiante_asignado_a_curso(curso_id):
         flash(NO_AUTORIZADO_MSG, "warning")
         return abort(403)
+
+    if not FlaskForm().validate_on_submit():
+        abort(400)
+    if not database.session.scalar(select(CursoRecurso.id).filter_by(id=codigo, curso=curso_id)):
+        abort(404)
 
     avance = (
         database.session.execute(

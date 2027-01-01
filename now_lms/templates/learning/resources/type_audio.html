@@ -377,7 +377,7 @@ permitir_editar = current_user.tipo == "admin" or permitir_docente %}
       </div>
     </div>
 
-    {{ r_macros.nav_footer(indice=indice, curso=recurso.curso, type=recurso.tipo, codigo=recurso.id,
+    {{ r_macros.nav_footer(completion_form, indice=indice, curso=recurso.curso, type=recurso.tipo, codigo=recurso.id,
             recurso_completado=recurso_completado) }}
   </main>
 

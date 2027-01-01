@@ -93,7 +93,9 @@ def verifica_estudiante_asignado_a_curso(id_curso: str | None = None) -> bool:
             (
                 database.session.execute(
                     database.select(EstudianteCurso).filter(
-                        EstudianteCurso.usuario == current_user.usuario, EstudianteCurso.curso == id_curso
+                        EstudianteCurso.usuario == current_user.usuario,
+                        EstudianteCurso.curso == id_curso,
+                        EstudianteCurso.vigente.is_(True),
                     )
                 )
             )

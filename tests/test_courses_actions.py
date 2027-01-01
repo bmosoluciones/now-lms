@@ -320,3 +320,22 @@ def test_catalog_visibility_persists_after_session_ends(app, db_session):
         assert client.post(url, data={"visibility": action}).status_code == 302
         db_session.rollback()  # Discard any changes not committed by the view.
         assert db_session.query(Curso).filter_by(codigo="c_actions").one().publico is expected
+
+
+def test_course_status_requires_assignment_and_uses_session_identity(app, db_session):
+    from now_lms.db import DocenteCurso
+
+    _crear_instructor(db_session)
+    course = _crear_curso_minimo(db_session)
+    client = _login_instructor(app)
+    url = "/course/change_curse_status?curse=c_actions&status=closed&usuario=other"
+    client.get(url)
+    db_session.refresh(course)
+    assert course.estado == "open"
+    assert client.post(url, data={"status": "closed"}).status_code == 403
+    db_session.add(DocenteCurso(curso=course.codigo, usuario="instr", vigente=True))
+    db_session.commit()
+    assert client.post(url, data={"status": "invalid"}).status_code == 400
+    assert client.post(url, data={"status": "closed"}).status_code == 302
+    db_session.rollback()
+    assert (course.estado, course.publico, course.modificado_por) == ("closed", False, "instr")
