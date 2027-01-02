@@ -761,7 +761,7 @@ def test_my_courses_renders_projected_columns(client, db_session):
         nombre="Curso Mis Cursos",
         descripcion_corta="Descripción corta visible",
         descripcion="larga",
-        nivel="beginner",
+        nivel=1,
         estado="open",
         publico=True,
     )
