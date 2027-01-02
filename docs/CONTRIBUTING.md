@@ -90,7 +90,7 @@ Technologies used:
 | [flask-wtf](https://pypi.org/project/flask-wtf/)               | BSD License             | Simple integration of Flask and WTForms.                                  |
 | [markdown](https://pypi.org/project/markdown/)                 | BSD License             | Python implementation of Markdown.                                        |
 | [memcache](https://pypi.org/project/memcache/)                 | Apache Software License | Pure Python memcached client.                                             |
-| [pg8000](https://pypi.org/project/pg8000/)                     | BSD License             | PostgreSQL interface library for Python.                                  |
+| [psycopg](https://pypi.org/project/psycopg/)                     | LGPL-3.0             | PostgreSQL interface library for Python.                                  |
 | [pyjwt](https://pypi.org/project/pyjwt/)                       | MIT License             | JSON Web Token implementation in Python.                                  |
 | [python-slugify](https://pypi.org/project/python-slugify/)     | MIT License             | A Python slugify application that handles Unicode.                        |
 | [python-ulid](https://pypi.org/project/python-ulid/)           | MIT License             | Universally Unique Lexicographically Sortable Identifier.                 |

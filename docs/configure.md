@@ -48,7 +48,7 @@ Configuration files use a simple INI-like format supported by ConfigObj and can 
 ```ini
 # Core Configuration (Supported in config files)
 SECRET_KEY = set_a_very_secure_secret_key
-DATABASE_URL = postgresql+pg8000://scott:tiger@localhost/mydatabase
+DATABASE_URL = postgresql+psycopg://scott:tiger@localhost/mydatabase
 
 # Application Behavior (Requires environment variables only)
 # NOW_LMS_AUTO_MIGRATE = 1
@@ -100,7 +100,7 @@ Both the alias and the canonical name will be available in the application confi
 sudo mkdir -p /etc/now-lms
 sudo tee /etc/now-lms/now-lms.conf > /dev/null << EOF
 SECRET_KEY = your_secure_secret_key
-DATABASE_URL = postgresql+pg8000://nowlms:password@localhost/nowlms_db
+DATABASE_URL = postgresql+psycopg://nowlms:password@localhost/nowlms_db
 LOG_LEVEL = INFO
 CUSTOM_DATA_DIR = /var/lib/now-lms/data
 EOF
@@ -151,11 +151,11 @@ NOW-LMS automatically corrects database URI formats to ensure compatibility:
 
 ```bash
 # These formats are automatically converted:
-postgres://user:pass@host:port/db        → postgresql+pg8000://user:pass@host:port/db
-postgresql://user:pass@host:port/db      → postgresql+pg8000://user:pass@host:port/db
+postgres://user:pass@host:port/db        → postgresql+psycopg://user:pass@host:port/db
+postgresql://user:pass@host:port/db      → postgresql+psycopg://user:pass@host:port/db
 
 # Heroku PostgreSQL with SSL (automatic detection):
-postgres://user:pass@host:port/db        → postgresql://user:pass@host:port/db?sslmode=require
+postgres://user:pass@host:port/db        → postgresql+psycopg://user:pass@host:port/db?sslmode=require
 ```
 
 ### MySQL/MariaDB
@@ -182,3 +182,16 @@ sqlite://
 - For database setup, see the [Database Configuration](db.md)
 - For multi-worker session configuration, see [Session Troubleshooting](session-troubleshooting.md)
 - For server deployment, see the platform-specific guides
+
+### PostgreSQL with Psycopg 3
+
+Install libpq on the server. PostgreSQL URLs using the old pg8000 scheme are normalized to psycopg. Use libpq parameters for TLS, timeouts and socket directories. For a Unix socket use `postgresql+psycopg:///dbname?host=/var/run/postgresql`. Replace driver-specific parameters such as `unix_sock` before upgrading.
+
+For the compiled implementation on bare metal install GCC, matching Python development headers and libpq development headers including pg_config. From the release checkout in the application virtual environment run
+
+```sh
+python -m pip install --require-hashes -r requirements.lock -r psycopg-c.lock
+PSYCOPG_IMPL=c python -c 'from psycopg import pq; print(pq.__impl__, pq.version())'
+```
+
+The container compiles the same pinned extension in the Python builder. Only libpq is required at runtime for the PostgreSQL driver.

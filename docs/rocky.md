@@ -118,7 +118,7 @@ pip install -e .
 
 
 # Postgresql
-pip install pg8000
+pip install 'psycopg[c]==3.3.11'
 
 # MySQL
 pip install mysqlclient

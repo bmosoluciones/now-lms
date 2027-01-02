@@ -27,6 +27,7 @@ docker-compose.yml
 .pylintrc
 codecov.yml
 venv
+.venv
 tests
 requirements-databases.txt
 *.yml

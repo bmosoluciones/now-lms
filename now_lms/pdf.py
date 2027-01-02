@@ -12,7 +12,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from flask import Response, abort, current_app, request, send_file, url_for
+from flask import Response, abort, request, send_file, url_for
 
 _WORKER = Path(__file__).with_name("pdf_worker.py")
 
@@ -56,7 +56,6 @@ def render_pdf(html: str, *, css: str = "", filename: str | None = None, qr: tup
                 "html": html,
                 "css": css or "",
                 "base": request.url_root,
-                "static": current_app.static_folder,
                 "prefix": url_for("static", filename="", _external=True),
                 "qr": qr,
             }
@@ -75,6 +74,7 @@ def render_pdf(html: str, *, css: str = "", filename: str | None = None, qr: tup
                         "LANG",
                         "SYSTEMROOT",
                         "FONTCONFIG_PATH",
+                        "NOW_LMS_DATA_DIR",
                         "FONTCONFIG_FILE",
                         "XDG_CACHE_HOME",
                         "WEASYPRINT_DLL_DIRECTORIES",

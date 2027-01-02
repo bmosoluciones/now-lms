@@ -17,7 +17,7 @@ podman run --pod now-lms-psql --rm --replace --init --name now-lms-psql-server \
 
 podman run --pod now-lms-psql --rm --replace --init --name now-lms-psql-app \
     -e SECRET_KEY=nsjksAAA.ldknsdlkd532445yrVBNyrgfhdyyreys+++++ljdn \
-    -e DATABASE_URL=postgresql+pg8000://nowlearningdb:nowlearningdb@localhost:5432/nowlearningdb \
+    -e DATABASE_URL=postgresql+psycopg://nowlearningdb:nowlearningdb@localhost:5432/nowlearningdb \
     -e LMS_USER=nowlmsadmin \
     -e LMS_PSWD=nowlmsadmin \
     -d quay.io/bmosoluciones/now_lms:main

@@ -16,10 +16,8 @@ from typing import Any
 # ---------------------------------------------------------------------------------------
 from flask import flash
 from flask_login import current_user
-from pg8000.dbapi import ProgrammingError as PGProgrammingError
-from pg8000.exceptions import DatabaseError
 from sqlalchemy import func
-from sqlalchemy.exc import MultipleResultsFound, NoResultFound, OperationalError, ProgrammingError
+from sqlalchemy.exc import DatabaseError, MultipleResultsFound, NoResultFound, OperationalError
 from sqlalchemy.inspection import inspect
 
 # ---------------------------------------------------------------------------------------
@@ -729,7 +727,7 @@ def database_is_populated(app):
         try:
             result = database.session.execute(text("SELECT 1 FROM system_info WHERE param = 'version'")).first()
             return result is not None
-        except (AttributeError, OperationalError, ProgrammingError, PGProgrammingError, DatabaseError, ResourceClosedError):
+        except (AttributeError, DatabaseError, ResourceClosedError):
             return False
 
 
@@ -761,15 +759,7 @@ def check_db_access(app):
                     return True
                 return False
             return False
-        except OperationalError:
-            return False
-        except ProgrammingError:
-            return False
-        except PGProgrammingError:
-            return False
-        except DatabaseError:
-            return False
-        except AttributeError:
+        except (DatabaseError, AttributeError):
             return False
 
 
@@ -894,7 +884,7 @@ def _get_global_config():
         if query := database.session.execute(database.select(Configuracion)).first():
             return query[0]
         return None
-    except (OperationalError, ProgrammingError, PGProgrammingError, DatabaseError, AttributeError):
+    except (DatabaseError, AttributeError):
         return None
 
 
@@ -960,7 +950,7 @@ def get_course_sections(course_code: str):
         )
 
         return sections
-    except (OperationalError, ProgrammingError, PGProgrammingError, DatabaseError, AttributeError):
+    except (DatabaseError, AttributeError):
         return []
 
 

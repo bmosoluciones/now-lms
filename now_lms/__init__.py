@@ -34,9 +34,7 @@ from flask_login import LoginManager, current_user
 from flask_mail import Mail
 from flask_mde import Mde
 from flask_uploads import configure_uploads
-from pg8000.dbapi import ProgrammingError as PGProgrammingError
-from pg8000.exceptions import DatabaseError
-from sqlalchemy.exc import OperationalError, ProgrammingError
+from sqlalchemy.exc import DatabaseError
 from werkzeug.exceptions import HTTPException
 
 # ---------------------------------------------------------------------------------------
@@ -314,7 +312,7 @@ def config():
             return database.session.execute(database.select(Configuracion)).scalar_one_or_none()
         # Si no existe una entrada en la tabla de configuración uno de los siguientes errores puede ocurrir
         # en dependencia del motor de base de datos utilizado.
-        except (OperationalError, ProgrammingError, PGProgrammingError, DatabaseError):
+        except DatabaseError:
             return None
 
 
@@ -460,7 +458,7 @@ def create_app(app_name="now_lms", testing=False, config_overrides=None):
     flask_app.config.from_mapping(CONFIGURACION)
 
     # Load configuration from file if available (before env vars are applied)
-    from now_lms.config import load_config_from_file
+    from now_lms.config import corregir_url_base_datos, load_config_from_file
 
     file_config = load_config_from_file()
     if file_config:
@@ -472,9 +470,7 @@ def create_app(app_name="now_lms", testing=False, config_overrides=None):
     if environ.get("SECRET_KEY"):
         env_overrides["SECRET_KEY"] = environ.get("SECRET_KEY")
     if environ.get("DATABASE_URL"):
-        from now_lms.config import corregir_url_base_datos
-
-        env_overrides["SQLALCHEMY_DATABASE_URI"] = corregir_url_base_datos(environ.get("DATABASE_URL"))
+        env_overrides["SQLALCHEMY_DATABASE_URI"] = environ["DATABASE_URL"]
     if environ.get("REDIS_URL"):
         env_overrides["CACHE_REDIS_URL"] = environ.get("REDIS_URL")
 
@@ -485,6 +481,10 @@ def create_app(app_name="now_lms", testing=False, config_overrides=None):
     # Apply configuration overrides if provided
     if config_overrides:
         flask_app.config.update(config_overrides)
+
+    uri = flask_app.config.get("SQLALCHEMY_DATABASE_URI")
+    if isinstance(uri, str):
+        flask_app.config["SQLALCHEMY_DATABASE_URI"] = corregir_url_base_datos(uri)
 
     # Configure for testing if needed
     if testing or TESTING:
@@ -562,7 +562,6 @@ def _register_before_request_handlers(flask_app):
             current_user.is_authenticated
             and not current_user.activo
             and current_user.tipo != "admin"
-            and request != "static"
             and request.blueprint != "user"
             and request.endpoint != "static"
         ):

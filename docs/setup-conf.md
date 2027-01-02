@@ -16,7 +16,7 @@ NOW-LMS loads its configuration from environment variables by default. You can s
 # Example of setting up variables in bash shell
 export FLASK_APP=now_lms
 export SECRET_KEY=set_a_very_secure_secret_key
-export DATABASE_URL=postgresql+pg8000://scott:tiger@localhost/mydatabase
+export DATABASE_URL=postgresql+psycopg://scott:tiger@localhost/mydatabase
 lmsctl serve
 ```
 
@@ -31,7 +31,7 @@ Description=NOW - Learning Management System
 [Service]
 Environment=FLASK_APP=now_lms
 Environment=SECRET_KEY=set_a_very_secure_secret_key
-Environment=DATABASE_URL=postgresql+pg8000://scott:tiger@localhost/mydatabase
+Environment=DATABASE_URL=postgresql+psycopg://scott:tiger@localhost/mydatabase
 ExecStart=/usr/bin/lmsctl serve
 
 [Install]
@@ -48,7 +48,7 @@ services:
         image: quay.io/bmosoluciones/now_lms
         environment:
             - SECRET_KEY=set_a_very_secure_secret_key
-            - DATABASE_URL=postgresql+pg8000://scott:tiger@localhost/mydatabase
+            - DATABASE_URL=postgresql+psycopg://scott:tiger@localhost/mydatabase
         ports:
             - "8080:8080"
 ```
@@ -76,7 +76,7 @@ Configuration files use a simple INI-like format supported by ConfigObj and can 
 ```ini
 # Core configuration (supported in config files)
 SECRET_KEY = set_a_very_secure_secret_key
-DATABASE_URL = postgresql+pg8000://scott:tiger@localhost/mydatabase
+DATABASE_URL = postgresql+psycopg://scott:tiger@localhost/mydatabase
 
 # Cache configuration (supported in config files)
 REDIS_URL = redis://localhost:6379/0
@@ -115,7 +115,7 @@ Both the alias and the canonical name will be available in the application confi
 sudo mkdir -p /etc/now-lms
 sudo tee /etc/now-lms/now-lms.conf > /dev/null << EOF
 SECRET_KEY = your_secure_secret_key
-DATABASE_URL = postgresql+pg8000://nowlms:password@localhost/nowlms_db
+DATABASE_URL = postgresql+psycopg://nowlms:password@localhost/nowlms_db
 EOF
 
 # Set appropriate permissions
@@ -168,7 +168,7 @@ You can use the following options to configure NOW-LMS:
   `SQLALCHEMY_DATABASE_URI`, must be a valid SQLAlchemy connection string. Supported databases are SQLite, MySQL and
   PostgreSQL. MariaDB should work out of the box but we do not test the release against this database engine. Check the
   [SQLAlchemy docs](https://docs.sqlalchemy.org/en/20/core/engines.html) for valid connection string examples. The
-  PyMySQL (MySQL) and pg8000 (PostgreSQL) database drivers are installed as dependencies, other database engines may
+  PyMySQL (MySQL) and psycopg (PostgreSQL) database drivers are installed as dependencies, other database engines may
   require manual driver setup.
 
 ### Cache Configuration (Optional)

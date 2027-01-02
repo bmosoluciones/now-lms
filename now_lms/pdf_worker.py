@@ -3,6 +3,7 @@
 
 import json
 import mimetypes
+import os
 import sys
 from io import BytesIO
 from pathlib import Path
@@ -20,7 +21,7 @@ class DocumentAssets(URLFetcher):
     def __init__(self, job):
         super().__init__(allowed_protocols=["data"])
         self.prefix = urlsplit(job["prefix"])
-        self.root = Path(job["static"]).resolve()
+        self.root = Path(os.getenv("NOW_LMS_DATA_DIR") or Path(__file__).with_name("static")).resolve()
         self.qr = job["qr"]
 
     def fetch(self, url, headers=None):

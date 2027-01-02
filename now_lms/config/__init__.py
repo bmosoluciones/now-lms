@@ -193,7 +193,7 @@ CONFIGURACION["SQLALCHEMY_DATABASE_URI"] = environ.get("DATABASE_URL") or SQLITE
 CONFIGURACION["SQLALCHEMY_ENGINE_OPTIONS"] = {
     "pool_pre_ping": True,
 }
-if str(CONFIGURACION["SQLALCHEMY_DATABASE_URI"]).startswith(("postgresql", "mysql")):
+if str(CONFIGURACION["SQLALCHEMY_DATABASE_URI"]).startswith(("postgres", "mysql")):
     CONFIGURACION["SQLALCHEMY_ENGINE_OPTIONS"] = {
         "pool_pre_ping": True,
         "pool_size": max(1, int(environ.get("NOW_LMS_DB_POOL_SIZE", "5"))),
@@ -221,17 +221,17 @@ def corregir_url_base_datos(url: str) -> str:
     """Corrige la URI de conexión a la base de datos si el usuario omite el driver apropiado."""
     prefix = url.split(":", 1)[0]
 
-    if environ.get("DYNO") and prefix in ("postgres", "postgresql"):
-        parsed = urlparse(url)
-        query = parse_qs(parsed.query)
-        query["sslmode"] = ["require"]
-        return urlunparse(parsed._replace(scheme="postgresql", query=urlencode(query, doseq=True)))
+    if prefix in ("postgres", "postgresql", "postgresql+pg8000", "postgresql+psycopg"):
+        uri = "postgresql+psycopg" + url[len(prefix):]
+        if not environ.get("DYNO"):
+            return uri
+        parsed = urlparse(uri)
+        query = parse_qs(parsed.query, keep_blank_values=True)
+        if query.get("sslmode", [""])[-1] not in ("verify-ca", "verify-full"):
+            query["sslmode"] = ["require"]
+        return urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
 
     match prefix:
-        case "postgresql":
-            return "postgresql+pg8000" + url[10:]
-        case "postgres":
-            return "postgresql+pg8000" + url[8:]
         case "mysql":
             return "mysql+mysqlconnector" + url[5:]
         case "mariadb":
@@ -243,7 +243,7 @@ def corregir_url_base_datos(url: str) -> str:
 if DATABASE_URL_BASE := CONFIGURACION.get("SQLALCHEMY_DATABASE_URI"):
     DATABASE_URL_CORREGIDA = corregir_url_base_datos(str(DATABASE_URL_BASE))
     if DATABASE_URL_BASE != DATABASE_URL_CORREGIDA:
-        log.info(f"Database URI corrected: {DATABASE_URL_BASE} → {DATABASE_URL_CORREGIDA}")
+        log.info("Database driver selected for the configured URI.")
         CONFIGURACION["SQLALCHEMY_DATABASE_URI"] = DATABASE_URL_CORREGIDA
 
 # < --------------------------------------------------------------------------------------------- >

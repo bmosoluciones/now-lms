@@ -83,7 +83,7 @@ PR to main
 
 **What it does:**
 - Tests with SQLite (in-memory)
-- Tests with PostgreSQL + pg8000
+- Tests with PostgreSQL + psycopg
 - Tests with MySQL
 - Runs linting (flake8, mypy, ruff, pylint)
 - Uploads coverage to Codecov

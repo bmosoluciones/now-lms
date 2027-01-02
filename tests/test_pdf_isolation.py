@@ -7,7 +7,7 @@ import pytest
 from werkzeug.exceptions import GatewayTimeout, ServiceUnavailable
 
 
-def test_document_assets(tmp_path):
+def test_document_assets(tmp_path, monkeypatch):
     from now_lms.pdf_worker import DocumentAssets, URLFetchingError
 
     root = tmp_path / "static"
@@ -16,7 +16,8 @@ def test_document_assets(tmp_path):
     (tmp_path / "other.png").write_bytes(b"secret")
     (root / "style.css").write_bytes(b"body{}")
     prefix = "https://campus.example/static/"
-    fetcher = DocumentAssets(dict(static=root, prefix=prefix, qr=None))
+    monkeypatch.setenv("NOW_LMS_DATA_DIR", str(root))
+    fetcher = DocumentAssets({"static": str(tmp_path), "prefix": prefix, "qr": None})
     assert fetcher.fetch(prefix + "style.css").read() == b"body{}"
     for url in (
         "file:///etc/passwd",

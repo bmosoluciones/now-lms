@@ -13,7 +13,8 @@ WORKDIR /build
 
 COPY now_lms/static/package.json now_lms/static/package-lock.json* ./now_lms/static/
 
-RUN cd now_lms/static && npm ci --omit=dev --ignore-scripts --no-fund \
+WORKDIR /build/now_lms/static
+RUN npm ci --omit=dev --ignore-scripts --no-fund \
     && find node_modules -type d \( \
         -name "test" -o -name "tests" -o -name "doc" -o -name "docs" \
         -o -name "examples" -o -name "icons" -o -name "scss" -o -name "ts" \
@@ -29,14 +30,14 @@ RUN cd now_lms/static && npm ci --omit=dev --ignore-scripts --no-fund \
 FROM registry.access.redhat.com/ubi9/ubi-minimal:9.4 AS python-builder
 
 RUN microdnf install -y --nodocs --best --refresh \
-       python3.12 python3.12-pip python3.12-cryptography findutils \
+       python3.12 python3.12-pip python3.12-cryptography findutils gcc python3.12-devel libpq-devel \
     && microdnf clean all
 
 WORKDIR /build
 
-COPY requirements.lock .
+COPY requirements.lock psycopg-c.lock ./
 
-RUN /usr/bin/python3.12 -m pip --no-cache-dir install --require-hashes --prefix=/install -r requirements.lock \
+RUN /usr/bin/python3.12 -m pip --no-cache-dir install --require-hashes --prefix=/install -r requirements.lock -r psycopg-c.lock \
     && find /install -type d \( \
         -name "test" -o -name "tests" -o -name "testing" \
         -o -name "benchmark" -o -name "benchmarks" -o -name "examples" \
@@ -73,13 +74,15 @@ ENV NOW_LMS_DATA_DIR=/app/data
 ENV NOW_LMS_THEMES_DIR=/app/themes
 
 RUN microdnf update -y --nodocs --best --refresh \
-    && microdnf install -y --nodocs --best pango python3.12 python3.12-cryptography \
+    && microdnf install -y --nodocs --best pango libpq python3.12 python3.12-cryptography \
     && microdnf clean all
 
 # Copy python packages and binaries from python-builder stage
 COPY --from=python-builder /install/lib/python3.12/site-packages /usr/lib/python3.12/site-packages
 COPY --from=python-builder /install/lib64/python3.12/site-packages /usr/lib64/python3.12/site-packages
 COPY --from=python-builder /install/bin /usr/local/bin
+
+RUN PSYCOPG_IMPL=c /usr/bin/python3.12 -c "from psycopg import pq; print(pq.__impl__, pq.version())"
 
 # Copy caddy binary from caddy stage
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy

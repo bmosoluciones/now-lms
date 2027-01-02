@@ -86,7 +86,7 @@ Preferred communication style: Simple, everyday language.
 - **NPM**: Frontend dependency management
 
 ## Database Drivers
-- **pg8000**: PostgreSQL database connectivity (pure Python)
+- **Psycopg 3**: PostgreSQL database connectivity via libpq
 - **mysql-connector-python**: MySQL/MariaDB support (optional)
 - **SQLite**: Built-in support for development and small deployments
 

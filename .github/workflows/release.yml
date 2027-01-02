@@ -107,6 +107,8 @@ jobs:
                   CI: True
               run: |
                   python -m pip install --require-hashes -r test.lock
+                  python -m pip install --require-hashes -r psycopg-c.lock
+                  PSYCOPG_IMPL=c python -c "from psycopg import pq; print(pq.__impl__, pq.version())"
             - name: Setup PostgreSQL
               run: |
                   sudo systemctl start postgresql.service
@@ -122,7 +124,7 @@ jobs:
               env:
                   CI: True
                   SECRET_KEY: ${{ env.TEST_SECRET_KEY }}
-                  DATABASE_URL: postgresql+pg8000://lmsctl2:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/lmsctl2
+                  DATABASE_URL: postgresql+psycopg://lmsctl2:${{ env.POSTGRES_PASSWORD }}@127.0.0.1:5432/lmsctl2
                   ADMIN_USER: ${{ env.TEST_ADMIN_USER }}
                   ADMIN_PSWD: ${{ env.TEST_ADMIN_PASSWORD }}
                   FLASK_APP: now_lms
