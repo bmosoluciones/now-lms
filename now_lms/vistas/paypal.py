@@ -14,7 +14,6 @@ from typing import Any, cast
 # ---------------------------------------------------------------------------------------
 # Third-party libraries
 # ---------------------------------------------------------------------------------------
-import requests
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 from flask import Response as FlaskResponse
 from flask_login import current_user, login_required
@@ -29,6 +28,22 @@ from now_lms.cache import cache
 from now_lms.config import DIRECTORIO_PLANTILLAS
 from now_lms.db import Configuracion, Curso, Pago, PaypalConfig, database
 from now_lms.i18n import _
+
+
+class _LazyRequests:
+    """Defer importing requests until a PayPal API call actually needs it.
+
+    Attribute access is forwarded to the real module, so existing tests and callers
+    that patch ``now_lms.vistas.paypal.requests.get``/``post`` keep working.
+    """
+
+    def __getattr__(self, name: str) -> Any:
+        import requests
+
+        return getattr(requests, name)
+
+
+requests = _LazyRequests()
 
 # Constants for PayPal API URLs
 PAYPAL_SANDBOX_API_URL = "https://api.sandbox.paypal.com"

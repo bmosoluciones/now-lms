@@ -179,7 +179,29 @@ else:
 # < --------------------------------------------------------------------------------------------- >
 # Configuración de la aplicación:
 # Se siguen las recomendaciones de "Twelve Factors App" y las opciones se leen del entorno.
-CONFIGURACION: dict[str, str | bool | Path | dict] = {}
+DEFAULT_MAX_CONTENT_LENGTH = 128 * 1024 * 1024
+DEFAULT_DB_POOL_RECYCLE = 1800
+
+
+def _parse_int(value: str | int | None, default: int, minimum: int) -> int:
+    """Parse an integer environment/config value, falling back on invalid input."""
+    if value is None:
+        return default
+    try:
+        parsed = int(str(value).strip())
+    except (TypeError, ValueError):
+        return default
+    return parsed if parsed >= minimum else default
+
+
+def parse_max_content_length(value: str | int | None) -> int:
+    """Return a valid positive upload size limit or the safe default."""
+    return _parse_int(value, DEFAULT_MAX_CONTENT_LENGTH, 1)
+
+
+MAX_CONTENT_LENGTH = parse_max_content_length(environ.get("NOW_LMS_MAX_CONTENT_LENGTH"))
+
+CONFIGURACION: dict[str, str | bool | Path | dict | int] = {}
 CONFIGURACION["SECRET_KEY"] = environ.get("SECRET_KEY") or "dev"  # nosec
 
 # Warn if using default SECRET_KEY in production
@@ -196,11 +218,13 @@ CONFIGURACION["SQLALCHEMY_ENGINE_OPTIONS"] = {
 if str(CONFIGURACION["SQLALCHEMY_DATABASE_URI"]).startswith(("postgres", "mysql")):
     CONFIGURACION["SQLALCHEMY_ENGINE_OPTIONS"] = {
         "pool_pre_ping": True,
-        "pool_size": max(1, int(environ.get("NOW_LMS_DB_POOL_SIZE", "5"))),
-        "max_overflow": max(0, int(environ.get("NOW_LMS_DB_MAX_OVERFLOW", "10"))),
+        "pool_size": _parse_int(environ.get("NOW_LMS_DB_POOL_SIZE"), 5, 1),
+        "max_overflow": _parse_int(environ.get("NOW_LMS_DB_MAX_OVERFLOW"), 10, 0),
+        "pool_recycle": _parse_int(environ.get("NOW_LMS_DB_POOL_RECYCLE"), DEFAULT_DB_POOL_RECYCLE, 1),
     }
 # Opciones comunes de configuración.
 CONFIGURACION["PRESERVE_CONTEXT_ON_EXCEPTION"] = False
+CONFIGURACION["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 # Carga de Archivos: https://flask-reuploaded.readthedocs.io/en/latest/configuration/
 CONFIGURACION["UPLOADS_AUTOSERVE"] = True
 CONFIGURACION["UPLOADED_FILES_DEST"] = DIRECTORIO_UPLOAD_ARCHIVOS

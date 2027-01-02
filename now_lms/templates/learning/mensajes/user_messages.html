@@ -42,8 +42,8 @@
                                                 href="{{ url_for('msg.view_thread', thread_id=thread.id) }}"
                                                 class="text-decoration-none"
                                             >
-                                                {% set first_message = thread.messages.first() %} {% if first_message %} {{
-                                                first_message.content.split('\n')[0][:100] }}... {% else %} Thread #{{
+                                                {% if thread.first_message_preview is not none %} {{
+                                                thread.first_message_preview.split('\n')[0][:100] }}... {% else %} Thread #{{
                                                 thread.id[:8] }} {% endif %}
                                             </a>
                                         </h6>
@@ -58,7 +58,7 @@
                                                 </a>
                                                 | {{ _('Por:') }} {{ thread.student.nombre }} {{ thread.student.apellido }} | {{
                                                 thread.timestamp.strftime('%d/%m/%Y %H:%M') }} | {{ _("Mensajes") }}: {{
-                                                thread.messages.count() }}
+                                                thread.message_count }}
                                             </small>
                                         </p>
                                     </div>

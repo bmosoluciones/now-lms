@@ -86,7 +86,6 @@ Technologies used:
 | [flask-mde](https://pypi.org/project/flask-mde/)               | MIT License             | Markdown editor for Flask applications.                                   |
 | [flask-reuploaded](https://pypi.org/project/flask-reuploaded/) | MIT License             | Flexible and efficient upload handling for Flask.                         |
 | [flask-sqlalchemy](https://pypi.org/project/flask-sqlalchemy/) | BSD License             | Adds SQLAlchemy support to your Flask application.                        |
-| [flask_weasyprint](https://pypi.org/project/flask-weasyprint/) | BSD License             | Make PDF from HTML with Flask and WeasyPrint.                             |
 | [flask-wtf](https://pypi.org/project/flask-wtf/)               | BSD License             | Simple integration of Flask and WTForms.                                  |
 | [markdown](https://pypi.org/project/markdown/)                 | BSD License             | Python implementation of Markdown.                                        |
 | [memcache](https://pypi.org/project/memcache/)                 | Apache Software License | Pure Python memcached client.                                             |

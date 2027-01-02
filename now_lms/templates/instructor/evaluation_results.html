@@ -181,7 +181,7 @@
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    {% for attempt in attempts[:10] %}
+                                                    {% for attempt in attempts %}
                                                     <tr>
                                                         <td>{{ attempt.user_id }}</td>
                                                         <td>
@@ -217,9 +217,9 @@
                                                 </tbody>
                                             </table>
                                         </div>
-                                        {% if attempts|length > 10 %}
+                                        {% if statistics.completed_attempts > 10 %}
                                         <p class="text-muted">
-                                             Mostrando los 10 intentos más recientes de {{ attempts|length }} {{ _('total') }}.
+                                             Mostrando los 10 intentos más recientes de {{ statistics.completed_attempts }} {{ _('total') }}.
                                         </p>
                                         {% endif %}
                                     </div>

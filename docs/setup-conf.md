@@ -186,6 +186,27 @@ You can use the following options to configure NOW-LMS:
 - **NOW_LMS_FORCE_HTTPS** (<span style="color:green">optional</span>): Set to `1` to force the app to run in HTTPS mode.
 - **NOW_LMS_DEMO_MODE** (<span style="color:yellow">development</span>): Set to `1` to enable demo mode for testing and demonstrations.
 
+### Database Connection Pool (Optional)
+
+These options only apply when `DATABASE_URL` points to PostgreSQL or MySQL/MariaDB. SQLite ignores them because it
+does not use a connection pool. Invalid, zero or negative values fall back to the documented default instead of
+breaking startup.
+
+- **NOW_LMS_DB_POOL_SIZE** (<span style="color:green">optional</span>): Number of persistent connections kept open per process. Defaults to `5`.
+- **NOW_LMS_DB_MAX_OVERFLOW** (<span style="color:green">optional</span>): Extra connections allowed while the pool is saturated. Defaults to `10`.
+- **NOW_LMS_DB_POOL_RECYCLE** (<span style="color:green">optional</span>): Seconds after which a connection is recycled, so long-lived workers do not
+  keep connections that the database server already closed. Defaults to `1800` (30 minutes).
+
+### Uploads and Resource Limits
+
+- **NOW_LMS_MAX_CONTENT_LENGTH** (<span style="color:green">optional</span>): Maximum accepted request body size in bytes (Flask
+  `MAX_CONTENT_LENGTH`). Defaults to `134217728` (128 MiB). Invalid, zero or negative values fall back to the default.
+  When both are present this variable takes precedence over a `MAX_CONTENT_LENGTH` entry in a configuration file.
+  WebVTT subtitle uploads are additionally capped at 5 MiB per file.
+- **NOW_LMS_PDF_CONCURRENCY** (<span style="color:green">optional</span>): Maximum number of certificate PDF renderings executed at the same time in
+  the isolated PDF worker. Defaults to `1`.
+- **NOW_LMS_PDF_TIMEOUT** (<span style="color:green">optional</span>): Seconds allowed for a single PDF rendering before it is aborted. Defaults to `90`.
+
 ### File Storage and Directories
 
 - **NOW_LMS_DATA_DIR** (<span style="color:purple">recommended</span>): Directory to save user-uploaded files and system data, must be writable by the main app process. **IMPORTANT**: This variable MUST be set as an environment variable and CANNOT be set in config files because it is read during early module initialization before config files are loaded. You MUST backup this directory in the same way you backup the system database.
@@ -238,3 +259,31 @@ You can use the following options to configure NOW-LMS:
 ### Configuration File Support
 
 - **NOW_LMS_CONFIG** (<span style="color:green">optional</span>): Path to custom configuration file. When set, NOW-LMS will load configuration from this file instead of searching default locations.
+
+## Recommended profile for small VPS instances (1-2 GB RAM)
+
+The following profile keeps resident memory predictable on small hosts. It is a starting point to validate on staging
+with realistic assets, simultaneous logins and database traffic; it does not establish a minimum host size, and nginx,
+the database, Redis and the OS must be budgeted separately.
+
+```sh
+export NOW_LMS_WORKERS=2
+export NOW_LMS_THREADS=2
+export NOW_LMS_PDF_CONCURRENCY=1
+export NOW_LMS_PDF_TIMEOUT=90
+export NOW_LMS_DB_POOL_SIZE=2
+export NOW_LMS_DB_MAX_OVERFLOW=1
+export NOW_LMS_DB_POOL_RECYCLE=1800
+export NOW_LMS_MEMORY_CACHE=0
+```
+
+Notes:
+
+- Keep `NOW_LMS_MEMORY_CACHE=0` so an extra in-process cache is not created; the optional filesystem cache prunes at
+  128 entries, which is not a byte limit.
+- Use one Unix service account and the same private disk-backed `TMPDIR` across workers so PDF locking and output files
+  work as expected, and keep the reverse proxy read timeout above `NOW_LMS_PDF_TIMEOUT`.
+- With two workers the pool settings above allow up to six worker connections per engine (2 × (2 + 1)), plus the
+  master, maintenance and other processes.
+- Migrations are not imported by web workers anymore; `flask db ...`, `lmsctl database migrate` and
+  `NOW_LMS_AUTO_MIGRATE=1` keep working unchanged.

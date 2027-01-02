@@ -46,13 +46,19 @@ RUN CFLAGS="-O2 -g0" /usr/bin/python3.12 -m pip --no-cache-dir install \
     && find /install -type d \( \
         -name "test" -o -name "tests" -o -name "testing" \
         -o -name "benchmark" -o -name "benchmarks" -o -name "examples" \
-        -o -name "__pycache__" \
     \) -exec rm -rf {} + \
     && find /install -type f \( \
-        -name "*.pyc" -o -name "*.pyo" -o -name "*.pyd" -o -name "*.exe" \
+        -name "*.pyo" -o -name "*.pyd" -o -name "*.exe" \
         -o -name "*.md" -o -name "README*" -o -name "LICENSE*" \
         -o -name "COPYING*" -o -name "CHANGELOG*" \
-    \) -exec rm -f {} +
+    \) -exec rm -f {} + \
+    && for py_dir in /install/lib/python3.12/site-packages /install/lib64/python3.12/site-packages; do \
+        if [ -d "$py_dir" ]; then \
+            # Precompile third-party bytecode so workers start without recompiling modules.
+            # A single unparsable vendored file must not break the image build.
+            /usr/bin/python3.12 -m compileall -q "$py_dir" || true; \
+        fi; \
+    done
 
 # =======================================================================================
 # Stage 3: Caddy Server - Fetch Caddy binary
@@ -96,6 +102,9 @@ WORKDIR /app
 
 # Copy the application source code
 COPY . /app
+
+# Precompile application bytecode so startup does not recompile modules
+RUN /usr/bin/python3.12 -m compileall -q /app/now_lms /app/run.py
 
 # Copy optimized node_modules from frontend stage
 COPY --from=frontend /build/now_lms/static/node_modules /app/now_lms/static/node_modules

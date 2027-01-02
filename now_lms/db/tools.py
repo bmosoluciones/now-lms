@@ -776,71 +776,59 @@ def get_current_theme() -> str:
 
 
 def generate_user_choices():
-    """Generate list of user choices for forms."""
-    usuarios = database.session.execute(database.select(Usuario)).all()
+    """Generate list of user choices for forms without hydrating User rows."""
+    usuarios = database.session.execute(
+        database.select(Usuario.usuario, Usuario.nombre, Usuario.apellido)
+    ).all()
     choices = []
-    for usuario in usuarios:
-        nombre = usuario[0].nombre or ""
-        apellido = usuario[0].apellido or ""
-        display_name = f"{nombre} {apellido}".strip() or usuario[0].usuario
-        choices.append((usuario[0].usuario, display_name))
+    for usuario, nombre, apellido in usuarios:
+        display_name = f"{nombre or ''} {apellido or ''}".strip() or usuario
+        choices.append((usuario, display_name))
     return choices
 
 
 def generate_cource_choices():
-    """Generate list of course choices for forms."""
-    cursos = database.session.execute(database.select(Curso)).all()
-    choices = []
-    for curso in cursos:
-        choices.append((curso[0].codigo, curso[0].nombre))
-    return choices
+    """Generate list of course choices for forms without hydrating Course rows."""
+    cursos = database.session.execute(database.select(Curso.codigo, Curso.nombre)).all()
+    return [(codigo, nombre) for codigo, nombre in cursos]
 
 
 def generate_masterclass_choices():
     """Generate choices for master class selection."""
     from now_lms.db import MasterClass
 
-    master_classes = database.session.execute(database.select(MasterClass)).all()
-    choices = []
-    for mc in master_classes:
-        choices.append((mc[0].id, mc[0].title))
-    return choices
+    master_classes = database.session.execute(database.select(MasterClass.id, MasterClass.title)).all()
+    return [(mc_id, title) for mc_id, title in master_classes]
 
 
 def generate_template_choices():
     """Generate list of template choices for forms."""
-    templates = database.session.execute(database.select(Certificado).filter(Certificado.tipo == "course")).all()
-    choices = []
-    for template in templates:
-        choices.append((template[0].code, template[0].titulo))
-    return choices
+    templates = database.session.execute(
+        database.select(Certificado.code, Certificado.titulo).filter(Certificado.tipo == "course")
+    ).all()
+    return [(code, titulo) for code, titulo in templates]
 
 
 def generate_template_choices_program():
     """Generate list of template choices for forms."""
-    templates = database.session.execute(database.select(Certificado).filter(Certificado.tipo == "program")).all()
-    choices = []
-    for template in templates:
-        choices.append((template[0].code, template[0].titulo))
-    return choices
+    templates = database.session.execute(
+        database.select(Certificado.code, Certificado.titulo).filter(Certificado.tipo == "program")
+    ).all()
+    return [(code, titulo) for code, titulo in templates]
 
 
 def generate_category_choices():
     """Generate choices for category selection fields."""
-    categories = database.session.execute(database.select(Categoria)).all()
+    categories = database.session.execute(database.select(Categoria.id, Categoria.nombre)).all()
     choices = [("", _("-- Seleccionar categoría --"))]  # Empty option
-    for category in categories:
-        choices.append((category[0].id, category[0].nombre))
+    choices.extend((category_id, nombre) for category_id, nombre in categories)
     return choices
 
 
 def generate_tag_choices():
     """Generate choices for tag selection fields."""
-    tags = database.session.execute(database.select(Etiqueta)).all()
-    choices = []
-    for tag in tags:
-        choices.append((tag[0].id, tag[0].nombre))
-    return choices
+    tags = database.session.execute(database.select(Etiqueta.id, Etiqueta.nombre)).all()
+    return [(tag_id, nombre) for tag_id, nombre in tags]
 
 
 def get_program_category(programa_id: str):
@@ -1001,14 +989,16 @@ def get_all_records(table_name: str, filters: dict[str, object] | None = None):
     if model_class is None or not isinstance(model_class, type):
         return None
 
-    query: Any = db.session.query(model_class)
+    query: Any = db.select(model_class)
 
     if filters:
+        mapped_columns: list[Any] = list(inspect(model_class).columns)
+        column_names: set[str] = {str(column.key) for column in mapped_columns}
         for col, val in filters.items():
-            if hasattr(model_class, col):
+            if col in column_names:
                 query = query.filter(getattr(model_class, col) == val)
 
-    return query.all()
+    return list(db.session.execute(query).scalars().all())
 
 
 def get_slideshowid(resource_id: str) -> str | None:

@@ -516,19 +516,24 @@ def editar_seccion(course_code: str, seccion: str) -> str | Response:
 @login_required
 def my_courses() -> str | Response:
     """Show user's courses based on their role."""
+    course_columns = (
+        Curso.codigo,
+        Curso.nombre,
+        Curso.descripcion_corta,
+        Curso.nivel,
+        Curso.estado,
+        Curso.publico,
+    )
+
     if current_user.tipo == "student":
-        # Get enrolled courses for students
-        enrolled_courses = (
-            database.session.execute(
-                database.select(Curso)
-                .join(EstudianteCurso, Curso.codigo == EstudianteCurso.curso)
-                .filter(EstudianteCurso.usuario == current_user.usuario)
-                .filter(EstudianteCurso.vigente.is_(True))
-                .order_by(Curso.nombre)
-            )
-            .scalars()
-            .all()
-        )
+        # Get enrolled courses for students using a column projection
+        enrolled_courses = database.session.execute(
+            database.select(*course_columns)
+            .join(EstudianteCurso, Curso.codigo == EstudianteCurso.curso)
+            .filter(EstudianteCurso.usuario == current_user.usuario)
+            .filter(EstudianteCurso.vigente.is_(True))
+            .order_by(Curso.nombre)
+        ).all()
 
         return render_template(
             "learning/my_courses.html", courses=enrolled_courses, user_type="student", page_title=_("Mis Cursos")
@@ -538,20 +543,18 @@ def my_courses() -> str | Response:
         # Get owned courses for instructors
         if current_user.tipo == "admin":
             # Admins can see all courses
-            owned_courses = database.session.execute(database.select(Curso).order_by(Curso.nombre)).scalars().all()
+            owned_courses = database.session.execute(
+                database.select(*course_columns).order_by(Curso.nombre)
+            ).all()
         else:
             # Instructors see only their assigned courses
-            owned_courses = (
-                database.session.execute(
-                    database.select(Curso)
-                    .join(DocenteCurso, Curso.codigo == DocenteCurso.curso)
-                    .filter(DocenteCurso.usuario == current_user.usuario)
-                    .filter(DocenteCurso.vigente.is_(True))
-                    .order_by(Curso.nombre)
-                )
-                .scalars()
-                .all()
-            )
+            owned_courses = database.session.execute(
+                database.select(*course_columns)
+                .join(DocenteCurso, Curso.codigo == DocenteCurso.curso)
+                .filter(DocenteCurso.usuario == current_user.usuario)
+                .filter(DocenteCurso.vigente.is_(True))
+                .order_by(Curso.nombre)
+            ).all()
 
         return render_template(
             "learning/my_courses.html", courses=owned_courses, user_type="instructor", page_title=_("Mis Cursos")

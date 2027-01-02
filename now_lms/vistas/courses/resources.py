@@ -116,6 +116,7 @@ MSG_RECURSO_ACTUALIZADO = _("Recurso actualizado correctamente.")
 MSG_RECURSO_ERROR_ACTUALIZAR = _("Hubo un error al actualizar el recurso.")
 TEMPLATE_LIBRARY_UPLOAD = "learning/curso/library_upload.html"
 ICS_DATETIME_FORMAT = "%Y%m%dT%H%M%S"
+MAX_VTT_CONTENT_BYTES = 5 * 1024 * 1024
 
 
 def _read_vtt_content(field_name: str) -> str | None:
@@ -125,7 +126,14 @@ def _read_vtt_content(field_name: str) -> str | None:
     vtt_file = request.files[field_name]
     if not vtt_file.filename or not vtt_file.filename.endswith(".vtt"):
         return None
-    return vtt_file.read().decode("utf-8")
+    raw_content = vtt_file.read(MAX_VTT_CONTENT_BYTES + 1)
+    if len(raw_content) > MAX_VTT_CONTENT_BYTES:
+        flash(
+            _("El archivo es demasiado grande. Máximo permitido: {}MB").format(MAX_VTT_CONTENT_BYTES // (1024 * 1024)),
+            "warning",
+        )
+        return None
+    return raw_content.decode("utf-8")
 
 
 def _get_html_preformateado(form: Any) -> bool:

@@ -97,7 +97,7 @@ set config = config() %}
                                                 </td>
                                                 <td>{{ eval.passing_score }}%</td>
                                                 <td>
-                                                    <span class="badge bg-secondary">{{ eval.questions|length }}</span>
+                                                    <span class="badge bg-secondary">{{ item.question_count }}</span>
                                                 </td>
                                                 <td>
                                                     {% include "instructor/evaluation_status.html" %}

@@ -12,6 +12,7 @@ from __future__ import annotations
 # ---------------------------------------------------------------------------------------
 # Standard library
 # ---------------------------------------------------------------------------------------
+from dataclasses import dataclass
 from datetime import datetime
 
 # ---------------------------------------------------------------------------------------
@@ -19,6 +20,8 @@ from datetime import datetime
 # ---------------------------------------------------------------------------------------
 from flask import Blueprint, abort, flash, redirect, render_template, url_for
 from flask_login import current_user, login_required
+from sqlalchemy import func
+from sqlalchemy.orm import joinedload
 from werkzeug.wrappers import Response
 
 # ---------------------------------------------------------------------------------------
@@ -26,7 +29,7 @@ from werkzeug.wrappers import Response
 # ---------------------------------------------------------------------------------------
 from now_lms.auth import email_verificado_requerido, perfil_requerido
 from now_lms.config import DIRECTORIO_PLANTILLAS
-from now_lms.db import Curso, DocenteCurso, EstudianteCurso, Message, MessageThread, ModeradorCurso, database, select
+from now_lms.db import Curso, DocenteCurso, EstudianteCurso, Message, MessageThread, ModeradorCurso, Usuario, database, select
 from now_lms.forms import MessageReplyForm, MessageReportForm, MessageThreadForm
 from now_lms.i18n import _
 
@@ -43,31 +46,114 @@ TEMPLATE_STANDALONE_REPORT = "learning/mensajes/standalone_report.html"
 msg = Blueprint("msg", __name__, template_folder=DIRECTORIO_PLANTILLAS)
 
 
+@dataclass(slots=True)
+class _PersonSummary:
+    nombre: str | None
+    apellido: str | None
+
+
+@dataclass(slots=True)
+class _CourseSummary:
+    nombre: str | None
+
+
+@dataclass(slots=True)
+class _ThreadSummary:
+    id: str
+    course_id: str
+    status: str
+    timestamp: datetime
+    student: _PersonSummary
+    course: _CourseSummary
+    first_message_preview: str | None
+    message_count: int
+
+
+def _thread_summary_select():
+    """Project thread fields plus first-message preview and count in one query."""
+    first_message = (
+        select(func.substr(Message.content, 1, 100))
+        .where(Message.thread_id == MessageThread.id)
+        .order_by(Message.timestamp.asc(), Message.id.asc())
+        .limit(1)
+        .correlate(MessageThread)
+        .scalar_subquery()
+    )
+    message_count = (
+        select(func.count(Message.id))
+        .where(Message.thread_id == MessageThread.id)
+        .correlate(MessageThread)
+        .scalar_subquery()
+    )
+    return (
+        select(
+            MessageThread.id,
+            MessageThread.course_id,
+            MessageThread.status,
+            MessageThread.timestamp,
+            Usuario.nombre,
+            Usuario.apellido,
+            Curso.nombre,
+            first_message.label("first_message_preview"),
+            message_count.label("message_count"),
+        )
+        .outerjoin(Usuario, MessageThread.student_id == Usuario.usuario)
+        .outerjoin(Curso, MessageThread.course_id == Curso.codigo)
+    )
+
+
+def _load_thread_summaries(statement) -> list[_ThreadSummary]:
+    """Execute a thread summary query ordered by newest thread first."""
+    rows = database.session.execute(statement.order_by(MessageThread.timestamp.desc())).all()
+    return [
+        _ThreadSummary(
+            id=thread_id,
+            course_id=course_id,
+            status=status,
+            timestamp=timestamp,
+            student=_PersonSummary(nombre, apellido),
+            course=_CourseSummary(course_nombre),
+            first_message_preview=first_message_preview,
+            message_count=message_count or 0,
+        )
+        for (
+            thread_id,
+            course_id,
+            status,
+            timestamp,
+            nombre,
+            apellido,
+            course_nombre,
+            first_message_preview,
+            message_count,
+        ) in rows
+    ]
+
+
 def _get_course_codes_for_user(user) -> list[str]:
     """Get list of course codes the user has access to."""
     if user.tipo == "student":
-        student_courses = (
-            database.session.execute(select(EstudianteCurso).filter_by(usuario=user.usuario, vigente=True)).scalars().all()
+        return list(
+            database.session.execute(select(EstudianteCurso.curso).filter_by(usuario=user.usuario, vigente=True))
+            .scalars()
+            .all()
         )
-        return [sc.curso for sc in student_courses]
 
     if user.tipo == "instructor":
-        return [
-            dc.curso
-            for dc in database.session.execute(select(DocenteCurso).filter_by(usuario=user.usuario, vigente=True))
+        return list(
+            database.session.execute(select(DocenteCurso.curso).filter_by(usuario=user.usuario, vigente=True))
             .scalars()
             .all()
-        ]
+        )
 
     if user.tipo == "moderator":
-        return [
-            mc.curso
-            for mc in database.session.execute(select(ModeradorCurso).filter_by(usuario=user.usuario, vigente=True))
+        return list(
+            database.session.execute(select(ModeradorCurso.curso).filter_by(usuario=user.usuario, vigente=True))
             .scalars()
             .all()
-        ]
+        )
 
-    return [c.codigo for c in database.session.execute(select(Curso)).scalars().all()]
+    return list(database.session.execute(select(Curso.codigo)).scalars().all())
 
 
 def _get_accessible_messages(course_codes: list[str]) -> list[dict]:
@@ -75,22 +161,34 @@ def _get_accessible_messages(course_codes: list[str]) -> list[dict]:
     if not course_codes:
         return []
 
-    threads = database.session.execute(select(MessageThread).filter(MessageThread.course_id.in_(course_codes))).scalars().all()
+    rows = database.session.execute(
+        select(
+            Message.id,
+            Message.content,
+            Message.timestamp,
+            Usuario.nombre,
+            Usuario.apellido,
+            Curso.nombre,
+        )
+        .join(MessageThread, Message.thread_id == MessageThread.id)
+        .outerjoin(Usuario, Message.sender_id == Usuario.usuario)
+        .outerjoin(Curso, MessageThread.course_id == Curso.codigo)
+        .where(MessageThread.course_id.in_(course_codes))
+        .order_by(Message.timestamp.asc(), Message.id.asc())
+    ).all()
 
     accessible_messages = []
-    for thread in threads:
-        messages = database.session.execute(select(Message).filter_by(thread_id=thread.id)).scalars().all()
-        for message in messages:
-            content = message.content[:100] + "..." if len(message.content) > 100 else message.content
-            accessible_messages.append(
-                {
-                    "id": message.id,
-                    "content": content,
-                    "sender": f"{message.sender.nombre} {message.sender.apellido}",
-                    "thread_title": _("Curso: %(name)s", name=thread.course.nombre),
-                    "timestamp": message.timestamp.strftime("%d/%m/%Y %H:%M"),
-                }
-            )
+    for message_id, message_content, timestamp, nombre, apellido, course_name in rows:
+        content = message_content[:100] + "..." if len(message_content) > 100 else message_content
+        accessible_messages.append(
+            {
+                "id": message_id,
+                "content": content,
+                "sender": f"{nombre} {apellido}",
+                "thread_title": _("Curso: %(name)s", name=course_name),
+                "timestamp": timestamp.strftime("%d/%m/%Y %H:%M"),
+            }
+        )
 
     return accessible_messages
 
@@ -156,26 +254,14 @@ def course_messages(course_code: str) -> str | Response:
         return abort(404)
 
     # Build query based on user role
+    statement = _thread_summary_select()
     if current_user.tipo == "student":
         # Students only see their own threads
-        threads = (
-            database.session.execute(
-                select(MessageThread)
-                .filter_by(course_id=course_code, student_id=current_user.usuario)
-                .order_by(MessageThread.timestamp.desc())
-            )
-            .scalars()
-            .all()
-        )
+        statement = statement.where(MessageThread.course_id == course_code, MessageThread.student_id == current_user.usuario)
     else:
         # Instructors, moderators, and admins see all threads in the course
-        threads = (
-            database.session.execute(
-                select(MessageThread).filter_by(course_id=course_code).order_by(MessageThread.timestamp.desc())
-            )
-            .scalars()
-            .all()
-        )
+        statement = statement.where(MessageThread.course_id == course_code)
+    threads = _load_thread_summaries(statement)
 
     return render_template("learning/mensajes/course_messages.html", course=course, threads=threads)
 
@@ -186,47 +272,32 @@ def user_messages() -> str:
     """List all message threads for the current user across all courses."""
     if current_user.tipo == "student":
         # Students see their own threads
-        threads = (
-            database.session.execute(
-                select(MessageThread).filter_by(student_id=current_user.usuario).order_by(MessageThread.timestamp.desc())
-            )
-            .scalars()
-            .all()
-        )
+        statement = _thread_summary_select().where(MessageThread.student_id == current_user.usuario)
     else:
         # Instructors and moderators see threads from their courses
         match current_user.tipo:
             case "instructor":
-                course_codes = [
-                    dc.curso
-                    for dc in database.session.execute(
-                        select(DocenteCurso).filter_by(usuario=current_user.usuario, vigente=True)
+                course_codes = list(
+                    database.session.execute(
+                        select(DocenteCurso.curso).filter_by(usuario=current_user.usuario, vigente=True)
                     )
                     .scalars()
                     .all()
-                ]
+                )
             case "moderator":
-                course_codes = [
-                    mc.curso
-                    for mc in database.session.execute(
-                        select(ModeradorCurso).filter_by(usuario=current_user.usuario, vigente=True)
+                course_codes = list(
+                    database.session.execute(
+                        select(ModeradorCurso.curso).filter_by(usuario=current_user.usuario, vigente=True)
                     )
                     .scalars()
                     .all()
-                ]
+                )
             case _:  # admin
-                course_codes = [c.codigo for c in database.session.execute(select(Curso)).scalars().all()]
+                course_codes = list(database.session.execute(select(Curso.codigo)).scalars().all())
 
-        threads = (
-            database.session.execute(
-                select(MessageThread)
-                .filter(MessageThread.course_id.in_(course_codes))
-                .order_by(MessageThread.timestamp.desc())
-            )
-            .scalars()
-            .all()
-        )
+        statement = _thread_summary_select().where(MessageThread.course_id.in_(course_codes))
 
+    threads = _load_thread_summaries(statement)
     return render_template("learning/mensajes/user_messages.html", threads=threads)
 
 
@@ -279,16 +350,31 @@ def new_thread(course_code: str) -> str | Response:
 @login_required
 def view_thread(thread_id: int) -> str | Response:
     """View a message thread and its messages."""
-    thread = database.session.execute(select(MessageThread).filter_by(id=thread_id)).scalars().first()
+    thread = (
+        database.session.execute(
+            select(MessageThread)
+            .options(joinedload(MessageThread.course), joinedload(MessageThread.student))  # type: ignore[arg-type]
+            .filter_by(id=thread_id)
+        )
+        .unique()
+        .scalars()
+        .first()
+    )
     if not thread:
         return abort(404)
 
     if not check_thread_access(thread, current_user):
         return abort(403)
 
-    # Get all messages in the thread
+    # Get all messages in the thread with their senders to avoid an N+1 query
     messages = (
-        database.session.execute(select(Message).filter_by(thread_id=thread_id).order_by(Message.timestamp.asc()))
+        database.session.execute(
+            select(Message)
+            .options(joinedload(Message.sender))  # type: ignore[arg-type]
+            .filter_by(thread_id=thread_id)
+            .order_by(Message.timestamp.asc())
+        )
+        .unique()
         .scalars()
         .all()
     )
@@ -424,14 +510,40 @@ def report_message(message_id: int) -> Response:
 @perfil_requerido("admin")
 def admin_flagged_messages() -> str:
     """Admin view for flagged messages."""
-    # Get all reported messages
+    # Get all reported messages with their sender/thread context in one query
     flagged_messages = (
-        database.session.execute(select(Message).filter_by(is_reported=True).order_by(Message.timestamp.desc()))
+        database.session.execute(
+            select(Message)
+            .options(
+                joinedload(Message.sender),  # type: ignore[arg-type]
+                joinedload(Message.thread).joinedload(MessageThread.course),  # type: ignore[arg-type]
+                joinedload(Message.thread).joinedload(MessageThread.student),  # type: ignore[arg-type]
+            )
+            .filter_by(is_reported=True)
+            .order_by(Message.timestamp.desc())
+        )
+        .unique()
         .scalars()
         .all()
     )
+    thread_ids = {message.thread_id for message in flagged_messages}
+    thread_message_counts: dict[str, int] = {}
+    if thread_ids:
+        thread_message_counts = dict(
+            iter(
+                database.session.execute(
+                    select(Message.thread_id, func.count(Message.id))
+                    .where(Message.thread_id.in_(thread_ids))
+                    .group_by(Message.thread_id)
+                ).tuples()
+            )
+        )
 
-    return render_template("admin/flagged_messages.html", flagged_messages=flagged_messages)
+    return render_template(
+        "admin/flagged_messages.html",
+        flagged_messages=flagged_messages,
+        thread_message_counts=thread_message_counts,
+    )
 
 
 @msg.route("/admin/resolve-report/<message_id>", methods=["POST"])

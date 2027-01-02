@@ -16,8 +16,9 @@ from datetime import datetime
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from flask_wtf import FlaskForm
-from sqlalchemy import delete, func
+from sqlalchemy import and_, case, delete, func
 from sqlalchemy.exc import ArgumentError, OperationalError
+from sqlalchemy.orm import joinedload, load_only
 from werkzeug.wrappers import Response
 
 # ---------------------------------------------------------------------------------------
@@ -171,13 +172,20 @@ def grupo(ulid: str) -> str | Response:
     id_ = request.args.get("id", type=str)
     grupo_ = database.session.get(UsuarioGrupo, ulid)
     CONSULTA = database.paginate(
-        database.select(Usuario).join(UsuarioGrupoMiembro).filter(UsuarioGrupoMiembro.grupo == id_),
+        database.select(Usuario)
+        .options(load_only(Usuario.usuario, Usuario.nombre, Usuario.apellido, Usuario.tipo, Usuario.activo, Usuario.creado))
+        .join(UsuarioGrupoMiembro)
+        .filter(UsuarioGrupoMiembro.grupo == id_),
         page=request.args.get("page", default=1, type=int),
         max_per_page=MAXIMO_RESULTADOS_EN_CONSULTA_PAGINADA,
         count=True,
     )
-    estudiantes = database.session.execute(select(Usuario).filter(Usuario.tipo == "student")).scalars().all()
-    tutores = database.session.execute(select(Usuario).filter(Usuario.tipo == "instructor")).scalars().all()
+    estudiantes = database.session.execute(
+        select(Usuario.usuario, Usuario.nombre, Usuario.apellido).filter(Usuario.tipo == "student")
+    ).all()
+    tutores = database.session.execute(
+        select(Usuario.usuario, Usuario.nombre, Usuario.apellido).filter(Usuario.tipo == "instructor")
+    ).all()
     return render_template(
         "admin/grupos/grupo.html", consulta=CONSULTA, grupo=grupo_, tutores=tutores, estudiantes=estudiantes
     )
@@ -323,27 +331,51 @@ def new_evaluation(course_code: str, section_id: str) -> str | Response:
 @perfil_requerido("instructor")
 def evaluaciones_lista() -> str:
     """Lista todas las evaluaciones creadas por el instructor."""
+    query = select(Evaluation).options(joinedload(Evaluation.section).joinedload(CursoSeccion.rel_curso))  # type: ignore[arg-type]
     if current_user.tipo == "admin":
         # Admin can see all evaluations
-        evaluaciones = database.session.execute(select(Evaluation)).scalars().all()
+        evaluaciones = database.session.execute(query).unique().scalars().all()
     else:
         # Filter evaluations created by current instructor
-        evaluaciones = database.session.execute(select(Evaluation).filter_by(creado_por=current_user.usuario)).scalars().all()
+        evaluaciones = (
+            database.session.execute(query.filter_by(creado_por=current_user.usuario)).unique().scalars().all()
+        )
 
-    # Get course information for each evaluation
+    evaluation_ids = [evaluacion.id for evaluacion in evaluaciones]
+    question_counts: dict[str, int] = {}
+    pending: dict[str, int] = {}
+    if evaluation_ids:
+        question_counts = dict(
+            iter(
+                database.session.execute(
+                    select(Question.evaluation_id, func.count(Question.id))
+                    .where(Question.evaluation_id.in_(evaluation_ids))
+                    .group_by(Question.evaluation_id)
+                ).tuples()
+            )
+        )
+        pending_counts = database.session.execute(
+            select(EvaluationReopenRequest.evaluation_id, func.count(EvaluationReopenRequest.id))
+            .filter_by(status="pending")
+            .filter(EvaluationReopenRequest.evaluation_id.in_(evaluation_ids))
+            .group_by(EvaluationReopenRequest.evaluation_id)
+        )
+        pending = dict(iter(pending_counts.tuples()))
+
+    # Get course information for each evaluation from the eager-loaded joins
     evaluaciones_con_curso = []
     for evaluacion in evaluaciones:
-        seccion = database.session.get(CursoSeccion, evaluacion.section_id)
-        curso = database.session.execute(select(Curso).filter_by(codigo=seccion.curso)).scalars().first() if seccion else None
-        evaluaciones_con_curso.append({"evaluacion": evaluacion, "seccion": seccion, "curso": curso})
+        seccion = evaluacion.section
+        curso = seccion.rel_curso if seccion else None
+        evaluaciones_con_curso.append(
+            {
+                "evaluacion": evaluacion,
+                "seccion": seccion,
+                "curso": curso,
+                "question_count": question_counts.get(evaluacion.id, 0),
+            }
+        )
 
-    pending_counts = database.session.execute(
-        select(EvaluationReopenRequest.evaluation_id, func.count(EvaluationReopenRequest.id))
-        .filter_by(status="pending")
-        .filter(EvaluationReopenRequest.evaluation_id.in_([ev.id for ev in evaluaciones]))
-        .group_by(EvaluationReopenRequest.evaluation_id)
-    )
-    pending: dict[str, int] = dict(iter(pending_counts.tuples()))
     return render_template(
         "instructor/evaluaciones_lista.html", evaluaciones=evaluaciones_con_curso,
         pending=pending, now=datetime.now(), toggle_form=FlaskForm()
@@ -607,13 +639,47 @@ def evaluation_results(evaluation_id: str) -> str | Response:
         flash(_("No tiene permisos para ver los resultados de esta evaluación."), "danger")
         return redirect(url_for(ROUTE_INSTRUCTOR_PROFILE_EVALUACIONES_LISTA))
 
-    # Get evaluation attempts
-    attempts = database.session.execute(select(EvaluationAttempt).filter_by(evaluation_id=evaluation_id)).scalars().all()
+    # Aggregate statistics in SQL instead of loading every attempt into memory
+    total_attempts, completed_count, passed_attempts, score_sum = database.session.execute(
+        select(
+            func.count(EvaluationAttempt.id),
+            func.count(EvaluationAttempt.submitted_at),
+            func.coalesce(func.sum(case((EvaluationAttempt.passed.is_(True), 1), else_=0)), 0),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (
+                            and_(
+                                EvaluationAttempt.submitted_at.isnot(None),
+                                EvaluationAttempt.score.isnot(None),
+                                EvaluationAttempt.score != 0,
+                            ),
+                            EvaluationAttempt.score,
+                        ),
+                        else_=0,
+                    )
+                ),
+                0,
+            ),
+        ).filter_by(evaluation_id=evaluation_id)
+    ).one()
+    total_attempts = int(total_attempts or 0)
+    completed_count = int(completed_count or 0)
+    passed_attempts = int(passed_attempts or 0)
 
-    # Calculate basic statistics
-    total_attempts = len(attempts)
-    completed_attempts = [attempt for attempt in attempts if attempt.submitted_at is not None]
-    passed_attempts = [attempt for attempt in attempts if attempt.passed is True]
+    # Only the 10 most recent completed attempts are needed for the table
+    attempts = database.session.execute(
+        select(
+            EvaluationAttempt.user_id,
+            EvaluationAttempt.score,
+            EvaluationAttempt.passed,
+            EvaluationAttempt.submitted_at,
+            EvaluationAttempt.was_late,
+        )
+        .where(EvaluationAttempt.evaluation_id == evaluation_id, EvaluationAttempt.submitted_at.isnot(None))
+        .order_by(EvaluationAttempt.submitted_at.desc(), EvaluationAttempt.id.desc())
+        .limit(10)
+    ).all()
 
     # Get course information
     seccion = database.session.get(CursoSeccion, evaluacion.section_id)
@@ -621,14 +687,10 @@ def evaluation_results(evaluation_id: str) -> str | Response:
 
     statistics = {
         "total_attempts": total_attempts,
-        "completed_attempts": len(completed_attempts),
-        "passed_attempts": len(passed_attempts),
-        "pass_rate": (len(passed_attempts) / len(completed_attempts) * 100) if completed_attempts else 0,
-        "average_score": (
-            sum(attempt.score for attempt in completed_attempts if attempt.score) / len(completed_attempts)
-            if completed_attempts
-            else 0
-        ),
+        "completed_attempts": completed_count,
+        "passed_attempts": passed_attempts,
+        "pass_rate": (passed_attempts / completed_count * 100) if completed_count else 0,
+        "average_score": (score_sum / completed_count) if completed_count else 0,
     }
 
     return render_template(
@@ -636,7 +698,7 @@ def evaluation_results(evaluation_id: str) -> str | Response:
         evaluacion=evaluacion,
         curso=curso,
         seccion=seccion,
-        attempts=completed_attempts,
+        attempts=attempts,
         statistics=statistics,
         now=datetime.now(),
         review_form=FlaskForm(),

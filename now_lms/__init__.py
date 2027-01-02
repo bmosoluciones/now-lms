@@ -28,7 +28,6 @@ from secrets import token_hex
 # Third-party libraries
 # ---------------------------------------------------------------------------------------
 from flask import Flask, flash, g, redirect, render_template, request
-from flask_alembic import Alembic
 from flask_babel import Babel
 from flask_login import LoginManager, current_user
 from flask_mail import Mail
@@ -40,6 +39,7 @@ from werkzeug.exceptions import HTTPException
 # ---------------------------------------------------------------------------------------
 # Local resources
 # ---------------------------------------------------------------------------------------
+from now_lms.alembic_facade import LazyAlembic
 from now_lms.cache import cache
 from now_lms.config import (
     AUTO_MIGRATE,
@@ -178,7 +178,7 @@ APPNAME: str = "NOW LMS"
 # ---------------------------------------------------------------------------------------
 # Extensiones de terceros
 # ---------------------------------------------------------------------------------------
-alembic: Alembic = Alembic()
+alembic: LazyAlembic = LazyAlembic()
 babel = Babel()
 administrador_sesion: LoginManager = LoginManager()
 mde: Mde = Mde()
@@ -458,7 +458,7 @@ def create_app(app_name="now_lms", testing=False, config_overrides=None):
     flask_app.config.from_mapping(CONFIGURACION)
 
     # Load configuration from file if available (before env vars are applied)
-    from now_lms.config import corregir_url_base_datos, load_config_from_file
+    from now_lms.config import corregir_url_base_datos, load_config_from_file, parse_max_content_length
 
     file_config = load_config_from_file()
     if file_config:
@@ -473,6 +473,8 @@ def create_app(app_name="now_lms", testing=False, config_overrides=None):
         env_overrides["SQLALCHEMY_DATABASE_URI"] = environ["DATABASE_URL"]
     if environ.get("REDIS_URL"):
         env_overrides["CACHE_REDIS_URL"] = environ.get("REDIS_URL")
+    if "NOW_LMS_MAX_CONTENT_LENGTH" in environ:
+        env_overrides["MAX_CONTENT_LENGTH"] = parse_max_content_length(environ.get("NOW_LMS_MAX_CONTENT_LENGTH"))
 
     # Apply environment overrides
     if env_overrides:

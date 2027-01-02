@@ -660,19 +660,6 @@ wheels = [
 ]
 
 [[package]]
-name = "flask-weasyprint"
-version = "1.2.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "flask" },
-    { name = "weasyprint" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/cd/91/46f9b0c000c8150ad655059e1e193084ac27f8789e186daef510a7adc995/flask_weasyprint-1.2.0.tar.gz", hash = "sha256:fc20a4fb5a18f311c98772a0b6c8428df345b15cdb2b356dff24962a4328287d", size = 14570, upload-time = "2026-03-13T13:53:48.361Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/60/8d/8ba56d25e3ccd4ee93a2691f420247debb09f11702baf06aef4d765dfedc/flask_weasyprint-1.2.0-py3-none-any.whl", hash = "sha256:e45c66f0305c62510a78e199771a21d61e645dbd224ee614f7c02fdfc38c7a7c", size = 5763, upload-time = "2026-03-13T13:53:47.069Z" },
-]
-
-[[package]]
 name = "flask-wtf"
 version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1057,7 +1044,6 @@ dependencies = [
     { name = "flask-reuploaded" },
     { name = "flask-session" },
     { name = "flask-sqlalchemy" },
-    { name = "flask-weasyprint" },
     { name = "flask-wtf" },
     { name = "gunicorn" },
     { name = "markdown" },
@@ -1106,7 +1092,6 @@ requires-dist = [
     { name = "flask-reuploaded", specifier = "==1.6.0" },
     { name = "flask-session", specifier = "==0.8.0" },
     { name = "flask-sqlalchemy", specifier = "==3.1.1" },
-    { name = "flask-weasyprint", specifier = "==1.2.0" },
     { name = "flask-wtf", specifier = "==1.3.0" },
     { name = "gunicorn", specifier = "==26.2.0" },
     { name = "mariadb", marker = "extra == 'mariadb'" },

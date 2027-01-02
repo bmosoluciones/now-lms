@@ -125,7 +125,7 @@
                                                 <span class="badge bg-secondary">{{ _("Cerrado") }}</span>
                                                 {% endif %}
                                                 <br />
-                                                {{ _("Mensajes") }}: {{ thread.messages.count() }}
+                                                {{ _("Mensajes") }}: {{ thread_message_counts.get(thread.id, 0) }}
                                                 <br />
                                                 {{ _("Creado") }}: {{ thread.timestamp.strftime('%d/%m/%Y') }}
                                             </p>

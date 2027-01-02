@@ -413,7 +413,6 @@ flask==3.1.3 \
     #   flask-reuploaded
     #   flask-session
     #   flask-sqlalchemy
-    #   flask-weasyprint
     #   flask-wtf
     #   now-lms
 flask-alembic==3.2.0 \
@@ -451,10 +450,6 @@ flask-session==0.8.0 \
 flask-sqlalchemy==3.1.1 \
     --hash=sha256:4ba4be7f419dc72f4efd8802d69974803c37259dd42f3913b0dcf75c9447e0a0 \
     --hash=sha256:e4b68bb881802dda1a7d878b2fc84c06d1ee57fb40b874d3dc97dabfa36b8312
-    # via now-lms
-flask-weasyprint==1.2.0 \
-    --hash=sha256:e45c66f0305c62510a78e199771a21d61e645dbd224ee614f7c02fdfc38c7a7c \
-    --hash=sha256:fc20a4fb5a18f311c98772a0b6c8428df345b15cdb2b356dff24962a4328287d
     # via now-lms
 flask-wtf==1.3.0 \
     --hash=sha256:61d5dabc50c3df885c297dcbd80810443a5d632106c8a69cab8ce740f0cdd7cc \
@@ -959,9 +954,7 @@ waitress==3.0.2 \
 weasyprint==70.0 \
     --hash=sha256:5043e55e38d2a2af2b2b871e869697b1f65dad5f8b4a3677961d04ceacf9c5fe \
     --hash=sha256:c263abf0e86c747b12af678b67f85f4abbfb97d18a20503031e7ba94e4b8cf8c
-    # via
-    #   flask-weasyprint
-    #   now-lms
+    # via now-lms
 webencodings==0.5.1 \
     --hash=sha256:a0af1213f3c2226497a97e2b3aa01a7e4bee4f403f95be16fc9acd2947514a78 \
     --hash=sha256:b36a1c245f2d304965eb4e0a82848379241dc04b865afcc4aab16748587e1923

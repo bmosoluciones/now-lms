@@ -15,6 +15,7 @@ from collections import OrderedDict
 # Standard library
 # ---------------------------------------------------------------------------------------
 from datetime import datetime, timezone
+from types import SimpleNamespace
 
 # ---------------------------------------------------------------------------------------
 # Third-party libraries
@@ -705,13 +706,22 @@ def gestionar_cursos_programa(codigo: str) -> str | Response:
             _change_program_course(programa, course_code, action)
         return redirect(url_for("program.gestionar_cursos_programa", codigo=codigo))
 
-    # Get current courses in program
-    cursos_programa = (
-        database.session.execute(database.select(ProgramaCurso).filter(ProgramaCurso.programa == codigo)).scalars().all()
-    )
+    # Get current courses in program projecting only the course fields the template renders
+    cursos_rows = database.session.execute(
+        database.select(ProgramaCurso.curso, Curso.codigo, Curso.nombre)
+        .outerjoin(Curso, ProgramaCurso.curso == Curso.codigo)
+        .where(ProgramaCurso.programa == codigo)
+    ).all()
+    cursos_programa = [
+        SimpleNamespace(
+            curso=course_code,
+            curso_obj=SimpleNamespace(nombre=nombre, codigo=related_code) if related_code is not None else None,
+        )
+        for course_code, related_code, nombre in cursos_rows
+    ]
 
-    # Get all available courses
-    todos_cursos = database.session.execute(database.select(Curso)).scalars().all()
+    # Get all available courses with column projection only
+    todos_cursos = database.session.execute(database.select(Curso.codigo, Curso.nombre)).all()
 
     return render_template(
         "learning/programas/gestionar_cursos.html",

@@ -18,7 +18,7 @@ from typing import Any
 # ---------------------------------------------------------------------------------------
 # Third-party libraries
 # ---------------------------------------------------------------------------------------
-from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from jinja2 import Environment
 from sqlalchemy.exc import OperationalError
@@ -260,10 +260,7 @@ def certificacion_qr(cert_id: str) -> Response:
     qr.save(buffer, format="PNG")
     buffer.seek(0)
 
-    response = make_response(buffer.getvalue())
-    response.headers["Content-Disposition"] = "attachment; filename=QR.png"
-    response.mimetype = "image/png"
-    return response
+    return send_file(buffer, mimetype="image/png", as_attachment=True, download_name="QR.png")
 
 
 @certificate.route("/certificate/certificate/<ulid>/", methods=["GET"])
@@ -572,10 +569,7 @@ def certificacion_programa_qr(certificate_id: str) -> Response:
     qr.save(buffer, format="PNG")
     buffer.seek(0)
 
-    response = make_response(buffer.getvalue())
-    response.headers["Content-Disposition"] = "attachment; filename=QR_programa.png"
-    response.mimetype = "image/png"
-    return response
+    return send_file(buffer, mimetype="image/png", as_attachment=True, download_name="QR_programa.png")
 
 
 class FakeCurso:
