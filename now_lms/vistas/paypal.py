@@ -223,23 +223,32 @@ def _confirmation_fields() -> tuple[dict[str, Any] | None, tuple[FlaskResponse, 
     return fields, None
 
 
+def _verify_completed_order(order_id: str) -> tuple[dict[str, Any] | None, tuple[FlaskResponse, int] | None]:
+    """Require a verified, completed PayPal order before looking up the purchase."""
+    access_token = get_paypal_access_token()
+    if not access_token:
+        logging.error(f"Failed to get PayPal access token for user {current_user.usuario}")
+        return None, (jsonify({"success": False, "error": "PayPal configuration error - please contact support"}), 500)
+    verification = verify_paypal_payment(order_id, access_token)
+    if not verification["verified"]:
+        error_msg = verification.get("error", "Payment verification failed")
+        logging.error(f"PayPal payment verification failed for order {order_id}: {error_msg}")
+        return None, (jsonify({"success": False, "error": f"Payment verification failed: {error_msg}"}), 400)
+    if verification.get("status") != "COMPLETED":
+        return None, (jsonify({"success": False, "error": "Payment is not completed"}), 400)
+
+    return verification, None
+
+
 def _validate_payment_confirmation() -> tuple[dict[str, object] | None, tuple[FlaskResponse, int] | None]:
     """Validate request data and PayPal response before changing local state."""
     fields, error = _confirmation_fields()
     if fields is None:
         return None, error
 
-    access_token = get_paypal_access_token()
-    if not access_token:
-        logging.error(f"Failed to get PayPal access token for user {current_user.usuario}")
-        return None, (jsonify({"success": False, "error": "PayPal configuration error - please contact support"}), 500)
-    verification = verify_paypal_payment(fields["orderID"], access_token)
-    if not verification["verified"]:
-        error_msg = verification.get("error", "Payment verification failed")
-        logging.error(f"PayPal payment verification failed for order {fields['orderID']}: {error_msg}")
-        return None, (jsonify({"success": False, "error": f"Payment verification failed: {error_msg}"}), 400)
-    if verification.get("status") != "COMPLETED":
-        return None, (jsonify({"success": False, "error": "Payment is not completed"}), 400)
+    verification, error = _verify_completed_order(fields["orderID"])
+    if verification is None:
+        return None, error
 
     from now_lms.db import Programa
 

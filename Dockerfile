@@ -38,8 +38,11 @@ WORKDIR /build
 COPY requirements.lock psycopg-c.lock ./
 
 # Install the complete hashed dependency graph, including extras, without re-resolving it.
-RUN CFLAGS="-O2 -g0" /usr/bin/python3.12 -m pip --no-cache-dir install --ignore-installed --no-deps --require-hashes --prefix=/install -r requirements.lock -r psycopg-c.lock \
-    && PYTHONPATH=/install/lib/python3.12/site-packages:/install/lib64/python3.12/site-packages /usr/bin/python3.12 -m pip check \
+RUN CFLAGS="-O2 -g0" /usr/bin/python3.12 -m pip --no-cache-dir install \
+       --ignore-installed --no-deps --require-hashes \
+       --prefix=/install -r requirements.lock -r psycopg-c.lock \
+    && PYTHONPATH=/install/lib/python3.12/site-packages:/install/lib64/python3.12/site-packages \
+       /usr/bin/python3.12 -m pip check \
     && find /install -type d \( \
         -name "test" -o -name "tests" -o -name "testing" \
         -o -name "benchmark" -o -name "benchmarks" -o -name "examples" \

@@ -107,7 +107,8 @@ jobs:
                   CI: True
               run: |
                   python -m pip install --require-hashes -r test.lock
-                  python -m pip install --require-hashes -r psycopg-c.lock
+                  python -m pip wheel --require-hashes --no-deps -r psycopg-c.lock --wheel-dir "$RUNNER_TEMP/pg-wheels"
+                  python -m pip install --only-binary :all: --no-index --no-deps "$RUNNER_TEMP"/pg-wheels/psycopg_c-*.whl
                   PSYCOPG_IMPL=c python -c "from psycopg import pq; print(pq.__impl__, pq.version())"
             - name: Setup PostgreSQL
               run: |
