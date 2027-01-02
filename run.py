@@ -117,14 +117,14 @@ if init_app():
             from waitress import serve
 
             log.info(f"Starting Waitress WSGI server on port {PORT} with {threads} threads")
-            waitress_kwargs = dict(
-                host="0.0.0.0",
-                port=PORT,
-                threads=threads,
-                channel_timeout=120,
-                cleanup_interval=30,
-                _quiet=False,
-            )
+            waitress_kwargs = {
+                "host": "0.0.0.0",
+                "port": PORT,
+                "threads": threads,
+                "channel_timeout": 120,
+                "cleanup_interval": 30,
+                "_quiet": False,
+            }
             if TRUSTED_PROXY:
                 # Trust the reverse proxy so X-Forwarded-* headers survive to the app.
                 waitress_kwargs.update(

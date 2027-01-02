@@ -9,6 +9,34 @@ All notable changes to this project will be documented in this file.
 
 ## [unreleased]
 
+## [2.1.0] - 2027-01-02
+
+### Upgrade notes
+
+- Back up the database and run `lmsctl database migrate` before serving requests. Revision `20261231_000000` adds a separate evaluation availability flag. Existing expired deadlines stay expired. Review evaluations previously paused by setting an old deadline.
+- PostgreSQL now uses Psycopg 3. Install libpq on bare metal. For the compiled driver, install GCC, Python development headers and libpq development headers, then run `python -m pip install --require-hashes -r requirements.lock -r psycopg-c.lock`. Docker compiles the extension in the builder stage. Legacy `postgresql+pg8000` prefixes are converted automatically. Replace driver-specific connection parameters with libpq equivalents.
+- PDF templates should use public static assets or embedded images. Move any remote artwork to local public storage. Workers sharing a PDF limit need the same service account and temporary directory.
+
+### Teaching and learning
+
+- Course publication persists. Assigned instructors can publish and unpublish with POST requests. Lesson completion uses CSRF protection and checks course membership and active access.
+- Students can audit courses without being charged or receiving completion certificates. Progress accounts for required resources and passing grades. Program enrollments initialize progress for the enrolled student.
+- Teachers can pause evaluations independently of deadlines, review individual retakes and keep calendar events synchronized. Students see their personal attempt limits.
+- Certificate verification QR links use the canonical public URL. Course and program certificates and payment receipts use the same isolated PDF renderer.
+
+### Performance and operations
+
+- Limit concurrent PDF jobs across Gunicorn workers, enforce queue and rendering deadlines, stream output and release the renderer after each document. Default concurrency is one, configurable with `NOW_LMS_PDF_CONCURRENCY`. The default timeout is 90 seconds.
+- In the [paired synthetic profile](https://github.com/bmosoluciones/now-lms/blob/v2.1.0/dev/memory/README.md), settled PSS including proportional swap after four parallel downloads fell from 261.9 to 166.5 MiB (36.4%). The corresponding peak fell from 269.9 to 220.4 MiB (18.3%). The last download took 9.3 seconds instead of 1.8 on this constrained host. These measurements used SQLite, two workers and two threads each.
+- Share more preloaded objects, defer optional imports, paginate course rosters and batch progress and program membership processing. Bound the optional filesystem cache and expose database pool sizing.
+- Improve reduced-motion support across themes and alert contrast. Simplify payment confirmation, program handling and calendar formatting.
+
+### Security and maintenance
+
+- Rotate server-side session identifiers after login, validate registration emails and handle duplicate accounts. Restrict PDF resource loading and avoid logging database connection URLs.
+- Refresh pinned Python and JavaScript dependencies and hashes, including PyJWT, WeasyPrint, Flask-Caching, Gunicorn and SQLAlchemy. Align cache invalidation and Memcached support with the updated libraries.
+- Validate real PDFs and roster pagination. Run PostgreSQL tests with compiled Psycopg 3. Separate coverage upload from database test outcomes.
+
 ## [2.0.4] - 2026-08-07
 
 ### Security:
