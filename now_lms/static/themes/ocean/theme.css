@@ -68,7 +68,8 @@
         color: var(--ocean-primary) !important;
         font-weight: 700;
         font-family: "Merriweather", serif;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         text-decoration: none;
     }
 
@@ -76,7 +77,8 @@
         color: var(--ocean-text) !important;
         font-weight: 500;
         font-family: "Open Sans", sans-serif;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         text-decoration: none;
         padding: 0.5rem 1rem !important;
     }
@@ -130,7 +132,8 @@
         padding: 0.6rem 1.5rem;
         font-weight: 600;
         font-family: "Open Sans", sans-serif;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         box-shadow: 0 4px 12px rgba(33, 158, 188, 0.3);
         text-decoration: none;
     }
@@ -152,7 +155,8 @@
         padding: 0.7rem 1.5rem;
         font-weight: 600;
         font-family: "Open Sans", sans-serif;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         box-shadow: 0 4px 12px rgba(10, 61, 77, 0.3);
     }
 
@@ -169,7 +173,8 @@
         border: 2px solid var(--ocean-border);
         border-radius: 12px;
         box-shadow: 0 8px 16px rgba(0, 95, 115, 0.1);
-        transition: all 0.3s ease;
+        transition-property: transform, box-shadow;
+        transition-duration: 0.3s;
         background: linear-gradient(135deg, var(--ocean-surface) 0%, rgba(224, 251, 252, 0.7) 100%);
         position: relative;
         overflow: hidden;
@@ -205,7 +210,8 @@
         color: var(--ocean-info);
         text-decoration: none;
         font-weight: 600;
-        transition: all 0.2s ease;
+        transition-property: color, text-decoration-color;
+        transition-duration: 0.2s;
     }
 
     a:hover {
@@ -217,7 +223,8 @@
     .form-control {
         border: 2px solid var(--ocean-border);
         border-radius: 8px;
-        transition: all 0.3s ease;
+        transition-property: background-color, border-color, box-shadow;
+        transition-duration: 0.3s;
         background: var(--ocean-surface);
         font-family: "Open Sans", sans-serif;
     }
@@ -370,3 +377,9 @@
             padding: 0.6rem 1.2rem;
         }
     }
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}

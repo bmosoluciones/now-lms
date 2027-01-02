@@ -78,7 +78,8 @@
     .navbar-sakura .nav-link {
         color: white !important;
         font-weight: 500;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         position: relative;
         z-index: 1;
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -108,7 +109,8 @@
         font-weight: 500;
         border-radius: 25px;
         padding: 10px 20px;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         box-shadow: 0 4px 8px rgba(92, 60, 71, 0.3);
     }
 
@@ -126,7 +128,8 @@
         font-weight: 500;
         border-radius: 25px;
         padding: 10px 20px;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         box-shadow: 0 4px 8px rgba(244, 194, 194, 0.2);
     }
 
@@ -142,7 +145,8 @@
         border: none;
         border-radius: 15px;
         box-shadow: 0 8px 16px rgba(232, 156, 174, 0.1);
-        transition: all 0.3s ease;
+        transition-property: transform, box-shadow;
+        transition-duration: 0.3s;
         background: var(--sakura-surface);
         backdrop-filter: blur(10px);
     }
@@ -163,7 +167,8 @@
     /* Icon Styling */
     .bi {
         filter: drop-shadow(0 1px 2px rgba(232, 156, 174, 0.3));
-        transition: all 0.2s ease;
+        transition-property: color, transform, filter;
+        transition-duration: 0.2s;
     }
 
     .navbar-sakura .bi {
@@ -183,7 +188,8 @@
     .dropdown-item {
         border-radius: 8px;
         margin: 2px 8px;
-        transition: all 0.2s ease;
+        transition-property: color, background-color, transform;
+        transition-duration: 0.2s;
         color: var(--sakura-text);
     }
 
@@ -227,7 +233,8 @@
     .form-control {
         border: 2px solid var(--sakura-border);
         border-radius: 10px;
-        transition: all 0.3s ease;
+        transition-property: background-color, border-color, box-shadow;
+        transition-duration: 0.3s;
         color: var(--sakura-text);
     }
 
@@ -262,7 +269,8 @@
         border: none;
         color: white;
         border-radius: 8px;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
     }
 
     .btn-primary:hover {
@@ -278,7 +286,8 @@
         border: 1px solid var(--sakura-border);
         color: var(--sakura-text);
         border-radius: 8px;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
     }
 
     .btn-secondary:hover {
@@ -515,3 +524,10 @@
     @keyframes sakura-sway { 0%, 100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
     @media (prefers-reduced-motion: reduce) { .sakura-petal, .sakura-emblem, .sakura-emblem-flower, .sakura-branch span { animation: none; } }
     @media (max-width: 768px) { .sakura-hero { min-height: 78vh; } .sakura-emblem { width: 15rem; height: 15rem; } .sakura-emblem-flower { font-size: 3.5rem; } .sakura-emblem-kanji { font-size: 2.5rem; } .sakura-hero-copy { font-size: 1.05rem; } }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}

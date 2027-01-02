@@ -190,8 +190,8 @@ def verify_paypal_payment(order_id: str, access_token: str) -> dict[str, object]
         return {"verified": False, "error": str(e)}
 
 
-def _validate_payment_confirmation() -> tuple[dict[str, object] | None, tuple[FlaskResponse, int] | None]:
-    """Validate request data and PayPal response before changing local state."""
+def _confirmation_fields() -> tuple[dict[str, Any] | None, tuple[FlaskResponse, int] | None]:
+    """Validate the submitted fields before requesting a PayPal token."""
     data = request.get_json()
     if not data:
         logging.warning(f"Payment confirmation attempt without data from user {current_user.usuario}")
@@ -219,6 +219,15 @@ def _validate_payment_confirmation() -> tuple[dict[str, object] | None, tuple[Fl
     except (ValueError, TypeError) as exc:
         logging.warning(f"Invalid payment amount {fields['amount']} for user {current_user.usuario}: {exc}")
         return None, (jsonify({"success": False, "error": "Invalid payment amount"}), 400)
+
+    return fields, None
+
+
+def _validate_payment_confirmation() -> tuple[dict[str, object] | None, tuple[FlaskResponse, int] | None]:
+    """Validate request data and PayPal response before changing local state."""
+    fields, error = _confirmation_fields()
+    if fields is None:
+        return None, error
 
     access_token = get_paypal_access_token()
     if not access_token:
@@ -304,72 +313,41 @@ def _payment_record(payment_data: dict[str, object]) -> tuple[Any, tuple[FlaskRe
 
     from now_lms.db import Programa
 
+    program_id = None
     if item_type == "program":
         programa = database.session.execute(database.select(Programa).filter_by(codigo=course_code)).scalars().first()
         if not programa:
             return None, (jsonify({"success": False, "error": "Program not found"}), 404)
-        existing_payment = (
-            database.session.execute(database.select(Pago).filter_by(referencia=order_id, programa=programa.id))
-            .scalars()
-            .first()
-        )
-        if existing_payment and existing_payment.estado == "completed":
-            logging.info(f"Payment {order_id} already completed for user {current_user.usuario}")
-            return existing_payment, (
-                jsonify(
-                    {
-                        "success": True,
-                        "message": _("Pago ya procesado anteriormente"),
-                        "redirect_url": url_for("program.tomar_programa", codigo=course_code),
-                    }
-                ),
-                200,
-            )
-
-        pago = existing_payment or payment_data["pending_payment"] or Pago()
-        if not existing_payment and not payment_data["pending_payment"]:
-            pago.usuario = current_user.usuario
-            pago.programa = programa.id
-            pago.curso = None
-            pago.nombre = current_user.nombre
-            pago.apellido = current_user.apellido
-            pago.correo_electronico = current_user.correo_electronico
-        pago.referencia = order_id
-        pago.monto = payment_data["verified_amount"]
-        pago.moneda = payment_data["verified_currency"]
-        pago.metodo = "paypal"
-        pago.estado = "completed"
-        return pago, None
+        program_id = programa.id
+        target = Pago.programa == program_id
     else:
-        existing_payment = (
-            database.session.execute(database.select(Pago).filter_by(referencia=order_id, curso=course_code)).scalars().first()
-        )
-        if existing_payment and existing_payment.estado == "completed":
-            logging.info(f"Payment {order_id} already completed for user {current_user.usuario}")
-            return existing_payment, (
-                jsonify(
-                    {
-                        "success": True,
-                        "message": _("Pago ya procesado anteriormente"),
-                        "redirect_url": url_for("course.tomar_curso", course_code=course_code),
-                    }
-                ),
-                200,
-            )
+        target = Pago.curso == course_code
 
-        pago = existing_payment or payment_data["pending_payment"] or Pago()
-        if not existing_payment and not payment_data["pending_payment"]:
-            pago.usuario = current_user.usuario
-            pago.curso = course_code
-            pago.nombre = current_user.nombre
-            pago.apellido = current_user.apellido
-            pago.correo_electronico = current_user.correo_electronico
-        pago.referencia = order_id
-        pago.monto = payment_data["verified_amount"]
-        pago.moneda = payment_data["verified_currency"]
-        pago.metodo = "paypal"
-        pago.estado = "completed"
-        return pago, None
+    existing_payment = database.session.scalar(database.select(Pago).filter(Pago.referencia == order_id, target).limit(1))
+    if existing_payment and existing_payment.estado == "completed":
+        destination = (
+            url_for("program.tomar_programa", codigo=course_code)
+            if program_id is not None else url_for("course.tomar_curso", course_code=course_code)
+        )
+        return existing_payment, (
+            jsonify({"success": True, "message": _("Pago ya procesado anteriormente"), "redirect_url": destination}),
+            200,
+        )
+
+    pago = existing_payment or payment_data["pending_payment"] or Pago()
+    if not existing_payment and not payment_data["pending_payment"]:
+        pago.usuario = current_user.usuario
+        pago.programa = program_id
+        pago.curso = None if program_id is not None else course_code
+        pago.nombre = current_user.nombre
+        pago.apellido = current_user.apellido
+        pago.correo_electronico = current_user.correo_electronico
+    pago.referencia = order_id
+    pago.monto = payment_data["verified_amount"]
+    pago.moneda = payment_data["verified_currency"]
+    pago.metodo = "paypal"
+    pago.estado = "completed"
+    return pago, None
 
 
 def _save_payment_enrollment(pago: Any, course_code: str) -> None:

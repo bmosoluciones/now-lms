@@ -48,6 +48,7 @@ _CERTIFICATE_ENV = Environment(autoescape=True, cache_size=0)
 
 # Template constants
 TEMPLATE_EMITIR_CERTIFICADO = "learning/certificados/emitir_certificado.html"
+CERTIFICATE_VIEW_ENDPOINT = "certificate.certificado"
 HOME_ROUTE = "home.pagina_de_inicio"
 
 # ---------------------------------------------------------------------------------------
@@ -252,7 +253,7 @@ def certificacion_qr(cert_id: str) -> Response:
     """Generate QR code for certificate verification."""
     import qrcode
 
-    url = url_for("certificate.certificado", ulid=cert_id, _external=True)
+    url = url_for(CERTIFICATE_VIEW_ENDPOINT, ulid=cert_id, _external=True)
     qr = qrcode.make(url, box_size=4)
 
     buffer = BytesIO()
@@ -357,7 +358,7 @@ def certificate_serve_pdf(ulid: str) -> Response:
         css=certificado_obj.css,
         qr=(
             url_for("certificate.certificacion_qr", cert_id=ulid, _external=True),
-            url_for("certificate.certificado", ulid=ulid, _external=True),
+            url_for(CERTIFICATE_VIEW_ENDPOINT, ulid=ulid, _external=True),
         ),
     )
 
@@ -474,7 +475,7 @@ def certificacion_crear(course_id: str, user: str, template: str) -> Response:
     database.session.commit()
     database.session.refresh(cert)
 
-    return redirect(url_for("certificate.certificado", ulid=cert.id))
+    return redirect(url_for(CERTIFICATE_VIEW_ENDPOINT, ulid=cert.id))
 
 
 def _build_certificate_from_form(form: EmitCertificateForm) -> Certificacion | None:

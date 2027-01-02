@@ -36,8 +36,8 @@ def health() -> tuple[Response, int]:
     try:
         # Simple DB check (lightweight)
         database.session.execute(text("SELECT 1"))
-    except Exception as e:
-        current_app.logger.error(f"Database health check failed: {e}")
+    except Exception:
+        current_app.logger.exception("Database health check failed")
         status["status"] = "error"
         status["database"] = "error: database unavailable"
 

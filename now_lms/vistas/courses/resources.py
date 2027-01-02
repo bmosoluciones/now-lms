@@ -1788,6 +1788,11 @@ def delete_library_file(course_code: str, file_id: str) -> Response:
 
 
 # Calendarios para recursos meet
+def _meeting_location(recurso: CursoRecurso) -> str:
+    """Use the same localized fallback for all calendar formats."""
+    return recurso.notes or _("En línea")
+
+
 def _generate_meet_ics_content(recurso: Any) -> str:
     lines = [
         "BEGIN:VCALENDAR",
@@ -1814,7 +1819,7 @@ def _generate_meet_ics_content(recurso: Any) -> str:
                 f"DTEND:{end_str}",
                 f"SUMMARY:{recurso.nombre}",
                 f"DESCRIPTION:{recurso.descripcion or ''}",
-                "LOCATION:{}".format(recurso.notes or _("En línea")),
+                "LOCATION:{}".format(_meeting_location(recurso)),
                 "END:VEVENT",
             ]
         )
@@ -1888,7 +1893,7 @@ def google_calendar_link(course_code: str, codigo: str) -> Response:
             f"&text={quote(recurso.nombre)}"
             f"&dates={start_str}/{end_str}"
             f"&details={quote(description)}"
-            "&location={}".format(quote(recurso.notes or _("En línea")))
+            "&location={}".format(quote(_meeting_location(recurso)))
         )
         return redirect(google_url)
 
@@ -1911,7 +1916,7 @@ def outlook_calendar_link(course_code: str, codigo: str) -> str | Response:
             f"&startdt={start_str}"
             f"&enddt={end_str}"
             f"&body={quote(description)}"
-            "&location={}".format(quote(recurso.notes or _("En línea")))
+            "&location={}".format(quote(_meeting_location(recurso)))
         )
         return redirect(outlook_url)
 

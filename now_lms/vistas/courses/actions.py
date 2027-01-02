@@ -33,15 +33,22 @@ from now_lms.vistas._helpers import safe_commit
 from now_lms.vistas.courses.base import course, VISTA_ADMINISTRAR_CURSO, VISTA_CURSOS
 
 
+def _parse_index(value: str) -> int | None:
+    """Validate ordering parameters and report invalid input."""
+    try:
+        return int(value)
+    except (ValueError, TypeError):
+        flash(_("Índice inválido."), "danger")
+        return None
+
+
 @course.route("/course/<course_code>/seccion/increment/<indice>")
 @login_required
 @perfil_requerido("instructor")
 def incrementar_indice_seccion(course_code: str, indice: str) -> Response:
     """Actualiza indice de secciones."""
-    try:
-        indice_int = int(indice)
-    except (ValueError, TypeError):
-        flash(_("Índice inválido."), "danger")
+    indice_int = _parse_index(indice)
+    if indice_int is None:
         return redirect(url_for(VISTA_ADMINISTRAR_CURSO, course_code=course_code))
     modificar_indice_curso(
         codigo_curso=course_code,
@@ -57,10 +64,8 @@ def incrementar_indice_seccion(course_code: str, indice: str) -> Response:
 @perfil_requerido("instructor")
 def reducir_indice_seccion(course_code: str, indice: str) -> Response:
     """Actualiza indice de secciones."""
-    try:
-        indice_int = int(indice)
-    except (ValueError, TypeError):
-        flash(_("Índice inválido."), "danger")
+    indice_int = _parse_index(indice)
+    if indice_int is None:
         return redirect(url_for(VISTA_ADMINISTRAR_CURSO, course_code=course_code))
     modificar_indice_curso(
         codigo_curso=course_code,
@@ -76,10 +81,8 @@ def reducir_indice_seccion(course_code: str, indice: str) -> Response:
 @perfil_requerido("instructor")
 def modificar_orden_recurso(cource_code: str, seccion_id: str, resource_index: str, task: str) -> Response:
     """Actualiza indice de recursos."""
-    try:
-        indice_int = int(resource_index)
-    except (ValueError, TypeError):
-        flash(_("Índice inválido."), "danger")
+    indice_int = _parse_index(resource_index)
+    if indice_int is None:
         return redirect(url_for(VISTA_ADMINISTRAR_CURSO, course_code=cource_code))
     modificar_indice_seccion(
         seccion_id=seccion_id,

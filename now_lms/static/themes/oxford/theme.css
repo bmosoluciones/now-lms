@@ -89,7 +89,8 @@
     }
 
     .oxford-folio {
-        transition: all 0.3s ease;
+        transition-property: transform, box-shadow;
+        transition-duration: 0.3s;
         position: relative;
         border-left: 4px solid var(--oxford-secondary);
         border-radius: 0;
@@ -102,7 +103,8 @@
 
     .oxford-marginalia {
         opacity: 0.7;
-        transition: all 0.3s ease;
+        transition-property: transform, box-shadow;
+        transition-duration: 0.3s;
     }
 
     .oxford-marginalia:hover {
@@ -172,7 +174,8 @@
         color: var(--oxford-text-light) !important;
         font-weight: 600;
         font-family: "Georgia", "Times New Roman", serif;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
         text-decoration: none;
     }
@@ -211,7 +214,8 @@
         padding: 0.6rem 1.2rem;
         font-weight: 600;
         font-family: "Georgia", serif;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         box-shadow: 0 3px 8px rgba(0, 33, 71, 0.3);
         text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
     }
@@ -232,7 +236,8 @@
         padding: 0.6rem 1.2rem;
         font-weight: 600;
         font-family: "Georgia", serif;
-        transition: all 0.3s ease;
+        transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+        transition-duration: 0.3s;
         box-shadow: 0 3px 8px rgba(139, 0, 0, 0.3);
     }
 
@@ -249,7 +254,8 @@
         border: 1px solid #dee2e6;
         border-radius: 8px;
         box-shadow: 0 4px 8px rgba(0, 33, 71, 0.1);
-        transition: all 0.3s ease;
+        transition-property: transform, box-shadow;
+        transition-duration: 0.3s;
         background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
         position: relative;
     }
@@ -296,7 +302,8 @@
         color: var(--oxford-primary);
         text-decoration: none;
         font-weight: 500;
-        transition: all 0.2s ease;
+        transition-property: color, text-decoration-color;
+        transition-duration: 0.2s;
     }
 
     a:hover {
@@ -365,3 +372,10 @@
     .oxford-closing { color: white; background: var(--oxford-primary); text-align: center; }
     .oxford-closing h2 { margin: 1rem auto 2rem; color: white; }
     @media (max-width: 768px) { .oxford-showcase-hero { padding: 5rem 0 3rem; } .oxford-hero-grid { grid-template-columns: 1fr; gap: 2rem; } .oxford-showcase-hero h1 { font-size: 4rem; } .oxford-reading-grid { grid-template-columns: 1fr; } .oxford-section-heading { align-items: flex-start; flex-direction: column; } .oxford-hero-actions { align-items: flex-start; flex-direction: column; } }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}

@@ -31,6 +31,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+_CATALOG_PATTERN = "*/LC_MESSAGES/messages.po"
 _LOG = logging.getLogger("now_lms.i18n")
 # Threshold for "is the .mo really stale?": if any .po is strictly newer
 # than its .mo, recompile. Equal mtimes (or .mo newer than .po) are no-ops.
@@ -128,7 +129,7 @@ def ensure_translations_compiled(force: bool = False) -> bool:
 
 def _stale_catalogs(root: Path, force: bool) -> list[Path]:
     """Return the .po files whose .mo is missing or older than they are."""
-    return [po for po in sorted(root.glob("*/LC_MESSAGES/messages.po")) if force or _is_stale(po, po.with_suffix(".mo"))]
+    return [po for po in sorted(root.glob(_CATALOG_PATTERN)) if force or _is_stale(po, po.with_suffix(".mo"))]
 
 
 @contextmanager
@@ -179,8 +180,8 @@ def _run_pybabel(pybabel: str, root: Path, stale: list[Path], force: bool) -> bo
             return False
         _LOG.info("i18n: catalog recompiled - %d locale(s)", len(stale))
         return True
-    except OSError as exc:
-        _LOG.error("i18n: pybabel spawn failed: %s", exc)
+    except OSError:
+        _LOG.exception("i18n: pybabel spawn failed")
         return False
 
 
@@ -191,7 +192,7 @@ def stale_catalog_locales() -> list[str]:
     """
     root = _catalog_root()
     out = []
-    for po in sorted(root.glob("*/LC_MESSAGES/messages.po")):
+    for po in sorted(root.glob(_CATALOG_PATTERN)):
         locale = po.parts[-3]
         mo = po.with_suffix(".mo")
         if _is_stale(po, mo):
@@ -285,7 +286,7 @@ def _main() -> int:
         locales = (
             [args.locale]
             if args.locale
-            else [po.parts[-3] for po in sorted(_catalog_root().glob("*/LC_MESSAGES/messages.po"))]
+            else [po.parts[-3] for po in sorted(_catalog_root().glob(_CATALOG_PATTERN))]
         )
         all_ok = True
         for locale in locales:

@@ -343,7 +343,7 @@ def evaluaciones_lista() -> str:
         .filter(EvaluationReopenRequest.evaluation_id.in_([ev.id for ev in evaluaciones]))
         .group_by(EvaluationReopenRequest.evaluation_id)
     )
-    pending: dict[str, int] = {evaluation_id: count for evaluation_id, count in pending_counts}
+    pending: dict[str, int] = dict(iter(pending_counts.tuples()))
     return render_template(
         "instructor/evaluaciones_lista.html", evaluaciones=evaluaciones_con_curso,
         pending=pending, now=datetime.now(), toggle_form=FlaskForm()

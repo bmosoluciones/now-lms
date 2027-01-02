@@ -81,7 +81,8 @@ body {
     color: white !important;
     font-weight: 500;
     /* Professional standard weight */
-    transition: all 0.2s ease;
+    transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+    transition-duration: 0.2s;
     letter-spacing: 0.3px;
     font-size: 14px;
     padding: 0.8rem 1rem;
@@ -134,7 +135,8 @@ body {
     border-radius: 2px;
     /* Professional minimal border radius */
     padding: 0.6rem 1.2rem;
-    transition: all 0.2s ease;
+    transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+    transition-duration: 0.2s;
     letter-spacing: 0.3px;
     font-size: 14px;
     text-transform: none;
@@ -156,7 +158,8 @@ body {
     font-weight: 500;
     border-radius: 4px;
     padding: 8px 16px;
-    transition: all 0.2s ease;
+    transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+    transition-duration: 0.2s;
     letter-spacing: 0.3px;
 }
 
@@ -196,7 +199,8 @@ body {
 
 /* Professional Icon Styling */
 .bi {
-    transition: all 0.2s ease;
+    transition-property: color, transform, filter;
+    transition-duration: 0.2s;
 }
 
 .navbar-corporate .bi {
@@ -216,7 +220,8 @@ body {
     border-radius: 4px;
     margin: 2px 8px;
     padding: 8px 12px;
-    transition: all 0.2s ease;
+    transition-property: color, background-color, transform;
+    transition-duration: 0.2s;
     color: var(--corporate-dark);
 }
 
@@ -532,7 +537,8 @@ body {
     border-radius: 30px;
     text-transform: uppercase;
     letter-spacing: 1px;
-    transition: all 0.3s ease;
+    transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+    transition-duration: 0.3s;
     border: 2px solid transparent;
 }
 
@@ -606,5 +612,12 @@ body {
         padding: 0.6rem 1.5rem;
         margin: 1rem 0.3rem 0 0.3rem;
         font-size: 0.9rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
     }
 }

@@ -241,3 +241,29 @@ def test_recurso_file_not_denied_for_enrolled_student_of_private_course(app, db_
         resp = client.get(f"/course/{curso.codigo}/files/{recurso.id}")
 
     assert resp.status_code != 403
+
+
+def test_program_progress_batches_are_scoped_and_idempotent(db_session):
+    """An administrator enrolling a student must never get the student's progress."""
+    from now_lms.db import CursoRecursoAvance
+    from now_lms.vistas.courses.helpers import _crear_indice_avance_curso
+
+    course = _crear_curso(db_session, "program-batch")
+    section = _crear_seccion(db_session, course)
+    student = _crear_estudiante(db_session)
+    db_session.add_all(
+        CursoRecurso(curso=course.codigo, seccion=section.id, tipo="text", nombre=f"R{i}",
+                     descripcion="Lesson", requerido="required", indice=i)
+        for i in range(1, 103)
+    )
+    db_session.commit()
+    _crear_indice_avance_curso(course.codigo, student.usuario)
+    progress = db_session.query(CursoRecursoAvance).filter_by(curso=course.codigo)
+    assert progress.count() == 102
+    first = progress.first()
+    first.completado = True
+    db_session.commit()
+    _crear_indice_avance_curso(course.codigo, student.usuario)
+    assert progress.count() == 102
+    assert progress.filter_by(usuario=student.usuario).count() == 102
+    assert first.completado

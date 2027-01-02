@@ -25,6 +25,8 @@ from now_lms.i18n import _
 
 custom_pages = Blueprint("custom_pages", __name__, template_folder=DIRECTORIO_PLANTILLAS)
 PAGE_NOT_FOUND_MESSAGE = _("Página no encontrada.")
+PAGE_LIST_ENDPOINT = "custom_pages.list_pages"
+PAGE_EDIT_TEMPLATE = "admin/edit_custom_page.html"
 HOME_ROUTE = "home.pagina_de_inicio"
 
 
@@ -60,7 +62,7 @@ def view_page(slug: str) -> str | Response:
     """View a custom page by slug."""
     if any(c in slug for c in ["/", "\\", ".", "$"]):
         flash(PAGE_NOT_FOUND_MESSAGE, "danger")
-        return redirect(url_for("custom_pages.list_pages"))
+        return redirect(url_for(PAGE_LIST_ENDPOINT))
 
     page = database.session.execute(
         database.select(CustomPage).filter(CustomPage.slug == slug, CustomPage.is_active.is_(True))
@@ -94,7 +96,7 @@ def create_page() -> str | Response:
 
         if not _validate_slug_unique(slug):
             flash(_("Ya existe una página con ese slug."), "danger")
-            return render_template("admin/edit_custom_page.html", form=form, page=None)
+            return render_template(PAGE_EDIT_TEMPLATE, form=form, page=None)
 
         page = CustomPage(
             title=form.title.data.strip(),
@@ -110,9 +112,9 @@ def create_page() -> str | Response:
         _invalidate_page_cache(page.slug)
 
         flash(_("Página creada correctamente."), "success")
-        return redirect(url_for("custom_pages.list_pages"))
+        return redirect(url_for(PAGE_LIST_ENDPOINT))
 
-    return render_template("admin/edit_custom_page.html", form=form, page=None)
+    return render_template(PAGE_EDIT_TEMPLATE, form=form, page=None)
 
 
 @custom_pages.route("/admin/pages/<page_id>/edit", methods=["GET", "POST"])
@@ -133,7 +135,7 @@ def edit_page(page_id: str) -> str | Response:
 
         if new_slug != page.slug and not _validate_slug_unique(new_slug, exclude_id=page.id):
             flash(_("Ya existe una página con ese slug."), "danger")
-            return render_template("admin/edit_custom_page.html", form=form, page=page)
+            return render_template(PAGE_EDIT_TEMPLATE, form=form, page=page)
 
         old_slug = page.slug
         page.title = form.title.data.strip()
@@ -150,9 +152,9 @@ def edit_page(page_id: str) -> str | Response:
             _invalidate_page_cache(new_slug)
 
         flash(_("Página actualizada correctamente."), "success")
-        return redirect(url_for("custom_pages.list_pages"))
+        return redirect(url_for(PAGE_LIST_ENDPOINT))
 
-    return render_template("admin/edit_custom_page.html", form=form, page=page)
+    return render_template(PAGE_EDIT_TEMPLATE, form=form, page=page)
 
 
 @custom_pages.route("/admin/pages/<page_id>/delete", methods=["POST"])
@@ -172,7 +174,7 @@ def delete_page(page_id: str) -> Response:
     database.session.commit()
 
     flash(_("Página eliminada correctamente."), "success")
-    return redirect(url_for("custom_pages.list_pages"))
+    return redirect(url_for(PAGE_LIST_ENDPOINT))
 
 
 @custom_pages.route("/admin/pages/<page_id>/toggle", methods=["POST"])
@@ -194,4 +196,4 @@ def toggle_page(page_id: str) -> Response:
 
     status = _("activada") if page.is_active else _("desactivada")
     flash(_("Página {status} correctamente.").format(status=status), "success")
-    return redirect(url_for("custom_pages.list_pages"))
+    return redirect(url_for(PAGE_LIST_ENDPOINT))

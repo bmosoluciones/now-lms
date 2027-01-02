@@ -174,32 +174,31 @@ def _get_user_resource_progress(curso_id: str, usuario: str | None = None) -> di
     return {p.recurso: {"completado": p.completado} for p in progress_data}
 
 
-def _crear_indice_avance_curso(course_code: str) -> None:
-    """Crea el índice de avance del curso para el usuario actual."""
-    recursos = (
-        database.session.execute(
-            database.select(CursoRecurso).filter(CursoRecurso.curso == course_code).order_by(CursoRecurso.indice)
-        )
-        .scalars()
-        .all()
+def _crear_indice_avance_curso(course_code: str, usuario: str | None = None) -> None:
+    """Index missing resources in batches for the actual enrollee."""
+    usuario = usuario or current_user.usuario
+    indexed = database.select(CursoRecursoAvance.id).filter(
+        CursoRecursoAvance.curso == course_code,
+        CursoRecursoAvance.usuario == usuario,
+        CursoRecursoAvance.recurso == CursoRecurso.id,
+    ).exists()
+    query = (
+        database.select(CursoRecurso.id, CursoRecurso.requerido)
+        .filter(CursoRecurso.curso == course_code, ~indexed)
+        .order_by(CursoRecurso.id)
+        .limit(100)
     )
-    usuario = current_user.usuario
-
-    if recursos:
-        for recurso in recursos:
-            existing = database.session.execute(
-                database.select(CursoRecursoAvance).filter_by(usuario=usuario, curso=course_code, recurso=recurso.id)
-            ).scalar_one_or_none()
-            if existing:
-                continue
-            avance = CursoRecursoAvance(
-                usuario=usuario,
-                curso=course_code,
-                recurso=recurso.id,
-                completado=False,
-                requerido=recurso.requerido,
-            )
-            database.session.add(avance)
+    page = query
+    while rows := database.session.execute(page).all():
+        database.session.execute(
+            database.insert(CursoRecursoAvance),
+            [
+                {"usuario": usuario, "curso": course_code, "recurso": resource_id, "completado": False, "requerido": required}
+                for resource_id, required in rows
+            ],
+        )
+        page = query.filter(CursoRecurso.id > rows[-1][0])
+    if database.session.scalar(database.select(CursoRecurso.id).filter_by(curso=course_code).limit(1)):
         database.session.commit()
 
 
@@ -218,6 +217,15 @@ def _emitir_certificado(curso_id: str, usuario: str, plantilla: str) -> None:
     database.session.add(certificado)
     database.session.commit()
     flash(_("Certificado de finalización emitido."), "success")
+
+
+def _issue_eligible_certificate(curso_id: str, usuario: str, template: str) -> None:
+    """Only issue a certificate for eligible enrollment types."""
+    can_receive, reason = can_user_receive_certificate(curso_id, usuario)
+    if can_receive:
+        _emitir_certificado(curso_id, usuario, template)
+    else:
+        log.info("Certificate not issued for user %s in course %s: %s", usuario, curso_id, reason)
 
 
 def _actualizar_avance_curso(curso_id: str, usuario: str) -> None:
@@ -271,9 +279,5 @@ def _actualizar_avance_curso(curso_id: str, usuario: str) -> None:
         _curso = database.session.execute(select(Curso).filter(Curso.codigo == curso_id)).scalars().first()
         log.warning(_curso)
         if passed and _curso and _curso.certificado and _curso.plantilla_certificado:
-            can_receive, reason = can_user_receive_certificate(curso_id, usuario)
-            if can_receive:
-                _emitir_certificado(curso_id, usuario, _curso.plantilla_certificado)
-            else:
-                log.info(f"Certificate not issued for user {usuario} in course {curso_id}: {reason}")
+            _issue_eligible_certificate(curso_id, usuario, _curso.plantilla_certificado)
     database.session.commit()

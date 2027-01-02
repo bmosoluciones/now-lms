@@ -37,7 +37,9 @@ WORKDIR /build
 
 COPY requirements.lock psycopg-c.lock ./
 
-RUN /usr/bin/python3.12 -m pip --no-cache-dir install --require-hashes --prefix=/install -r requirements.lock -r psycopg-c.lock \
+# Install the complete hashed dependency graph, including extras, without re-resolving it.
+RUN CFLAGS="-O2 -g0" /usr/bin/python3.12 -m pip --no-cache-dir install --ignore-installed --no-deps --require-hashes --prefix=/install -r requirements.lock -r psycopg-c.lock \
+    && PYTHONPATH=/install/lib/python3.12/site-packages:/install/lib64/python3.12/site-packages /usr/bin/python3.12 -m pip check \
     && find /install -type d \( \
         -name "test" -o -name "tests" -o -name "testing" \
         -o -name "benchmark" -o -name "benchmarks" -o -name "examples" \
@@ -52,7 +54,7 @@ RUN /usr/bin/python3.12 -m pip --no-cache-dir install --require-hashes --prefix=
 # =======================================================================================
 # Stage 3: Caddy Server - Fetch Caddy binary
 # =======================================================================================
-FROM caddy:2-alpine AS caddy
+FROM docker.io/library/caddy:2-alpine AS caddy
 
 # =======================================================================================
 # Stage 4: Final Image - Production-ready environment
@@ -102,7 +104,7 @@ COPY now_lms/config/Caddyfile /etc/caddy/Caddyfile
 # files (root-cause fix for the demo 'Gender rendered in Spanish' bug class)
 # and fails the build if any locale's catalog cannot resolve its sentinels.
 RUN pybabel compile -d /app/now_lms/translations \
-    && python -m now_lms.i18n_autocompile --check
+    && /usr/bin/python3.12 -m now_lms.i18n_autocompile --check
 
 # Add Tini for process reaping
 ADD https://github.com/krallin/tini/releases/download/${TINI_VERSION}/tini /usr/bin/tini

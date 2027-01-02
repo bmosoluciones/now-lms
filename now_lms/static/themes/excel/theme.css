@@ -500,7 +500,7 @@
 
 .excel-alert-error,
 .excel-alert-danger {
-    background: rgba(220, 53, 69, 0.1);
+    background: #fcebed;
     border-left-color: #DC3545;
     color: #3d080f;
 }

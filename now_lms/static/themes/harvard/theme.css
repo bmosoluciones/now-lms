@@ -68,7 +68,8 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .harvard-case-card {
-    transition: all 0.3s ease;
+    transition-property: transform, box-shadow;
+    transition-duration: 0.3s;
     position: relative;
     border-left: 5px solid var(--harvard-primary);
     border-radius: 0 12px 12px 0;
@@ -123,7 +124,8 @@ h3 { font-size: 1.75rem; }
     color: white !important;
     font-weight: 600;
     font-family: "Merriweather", serif;
-    transition: all 0.3s ease;
+    transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+    transition-duration: 0.3s;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
     text-decoration: none;
 }
@@ -166,7 +168,8 @@ h3 { font-size: 1.75rem; }
     padding: 0.7rem 1.5rem;
     font-weight: 600;
     font-family: "Merriweather", serif;
-    transition: all 0.3s ease;
+    transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+    transition-duration: 0.3s;
     box-shadow: 0 4px 12px rgba(164, 16, 52, 0.3);
     text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
@@ -187,7 +190,8 @@ h3 { font-size: 1.75rem; }
     padding: 0.7rem 1.5rem;
     font-weight: 600;
     font-family: "Source Sans Pro", sans-serif;
-    transition: all 0.3s ease;
+    transition-property: color, background-color, border-color, transform, box-shadow, text-shadow;
+    transition-duration: 0.3s;
     box-shadow: 0 4px 12px rgba(71, 67, 64, 0.3);
 }
 
@@ -236,7 +240,8 @@ h3 { font-size: 1.75rem; }
     border: 2px solid var(--harvard-border);
     border-radius: 12px;
     box-shadow: 0 8px 16px rgba(164, 16, 52, 0.1);
-    transition: all 0.3s ease;
+    transition-property: transform, box-shadow;
+    transition-duration: 0.3s;
     background: linear-gradient(135deg, var(--harvard-surface) 0%, rgba(245, 243, 242, 0.7) 100%);
     position: relative;
     overflow: hidden;
@@ -272,7 +277,8 @@ a {
     color: var(--harvard-accent);
     text-decoration: none;
     font-weight: 600;
-    transition: all 0.2s ease;
+    transition-property: color, text-decoration-color;
+    transition-duration: 0.2s;
 }
 
 a:hover {
@@ -284,7 +290,8 @@ a:hover {
 .form-control {
     border: 2px solid var(--harvard-border);
     border-radius: 8px;
-    transition: all 0.3s ease;
+    transition-property: background-color, border-color, box-shadow;
+    transition-duration: 0.3s;
     background: var(--harvard-surface);
     font-family: "Source Sans Pro", sans-serif;
 }
@@ -344,5 +351,12 @@ a:hover {
     .btn-harvard-primary,
     .btn-harvard-secondary {
         padding: 0.6rem 1.2rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
     }
 }

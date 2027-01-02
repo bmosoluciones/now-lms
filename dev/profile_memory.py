@@ -43,16 +43,16 @@ def seed():
         initial_setup()
         password = proteger_passwd(os.environ["ADMIN_PSWD"])
         users = [
-            dict(
-                usuario=f"test{i}",
-                nombre="Ana",
-                apellido=f"Torres {i}",
-                tipo="student",
-                activo=True,
-                acceso=password,
-                correo_electronico=f"u{i}@example.org",
-                correo_electronico_verificado=True,
-            )
+            {
+                "usuario": f"test{i}",
+                "nombre": "Ana",
+                "apellido": f"Torres {i}",
+                "tipo": "student",
+                "activo": True,
+                "acceso": password,
+                "correo_electronico": f"u{i}@example.org",
+                "correo_electronico_verificado": True,
+            }
             for i in range(2000)
         ]
         db.session.execute(db.insert(Usuario), users)
@@ -81,7 +81,9 @@ def seed():
             )
         )
         db.session.commit()
-        db.session.execute(db.insert(EstudianteCurso), [dict(usuario=u["usuario"], curso="RAM", vigente=True) for u in users])
+        db.session.execute(
+            db.insert(EstudianteCurso), [{"usuario": u["usuario"], "curso": "RAM", "vigente": True} for u in users]
+        )
         section = CursoSeccion(curso="RAM", nombre="Sección", descripcion="Prueba", indice=1)
         db.session.add(section)
         db.session.flush()
@@ -159,6 +161,45 @@ class LocalHTTP(http.client.HTTPConnection):
         self.sock.connect(self.host)
 
 
+def measure(master):
+    rss = pss = count = swap = 0
+    for child in [master, *master.children(recursive=True)]:
+        try:
+            fields = Path(f"/proc/{child.pid}/smaps_rollup").read_text().splitlines()
+            vals = {
+                line.split(":")[0]: int(line.split()[1]) for line in fields if line.startswith(("Rss:", "Pss:", "SwapPss:"))
+            }
+            rss += vals["Rss"]
+            pss += vals["Pss"]
+            swap += vals.get("SwapPss", 0)
+            count += 1
+        except (OSError, KeyError):
+            continue
+    return rss, pss, pss + swap, count
+
+
+def call(address, env, pdf, path, cookie="", user=None):
+    conn = LocalHTTP(address)
+    headers = {"Host": "campus.example.org", "Cookie": cookie}
+    data = None
+    if user:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+        data = urlencode({"usuario": user, "acceso": env["ADMIN_PSWD"]})
+    before = time.perf_counter()
+    conn.request("POST" if user else "GET", path, body=data, headers=headers)
+    response = conn.getresponse()
+    if path.endswith("/files/ATT"):
+        assert sum(map(len, iter(lambda: response.read(65536), b""))) == 8 * 1024 * 1024
+        content = b""
+    else:
+        content = response.read()
+    conn.close()
+    assert response.status in ((200, 302, 303) if user else (200,)), (path, response.status, content[:80])
+    if path == pdf or "receipt" in path:
+        assert content.startswith(b"%PDF")
+    return response.getheader("Set-Cookie", "").split(";")[0], content, (time.perf_counter() - before) * 1000
+
+
 def benchmark(root, env, args):
     address = str(root / "bench.sock")
     pdf = "/certificate/download/01JRAM00000000000000000001/"
@@ -184,64 +225,25 @@ def benchmark(root, env, args):
     proc = subprocess.Popen(cmd, cwd=root, env=env, stdout=sys.stderr)
     master = psutil.Process(proc.pid)
 
-    def measure():
-        rss = pss = count = swap = 0
-        for child in [master, *master.children(recursive=True)]:
-            try:
-                fields = Path(f"/proc/{child.pid}/smaps_rollup").read_text().splitlines()
-                vals = {
-                    line.split(":")[0]: int(line.split()[1])
-                    for line in fields
-                    if line.startswith(("Rss:", "Pss:", "SwapPss:"))
-                }
-                rss += vals["Rss"]
-                pss += vals["Pss"]
-                swap += vals.get("SwapPss", 0)
-                count += 1
-            except (OSError, KeyError):
-                continue
-        return rss, pss, pss + swap, count
-
-    def call(path, cookie="", user=None):
-        conn = LocalHTTP(address)
-        headers = {"Host": "campus.example.org", "Cookie": cookie}
-        data = None
-        if user:
-            headers["Content-Type"] = "application/x-www-form-urlencoded"
-            data = urlencode({"usuario": user, "acceso": env["ADMIN_PSWD"]})
-        before = time.perf_counter()
-        conn.request("POST" if user else "GET", path, body=data, headers=headers)
-        response = conn.getresponse()
-        if path.endswith("/files/ATT"):
-            assert sum(map(len, iter(lambda: response.read(65536), b""))) == 8 * 1024 * 1024
-            content = b""
-        else:
-            content = response.read()
-        conn.close()
-        assert response.status in ((200, 302, 303) if user else (200,)), (path, response.status, content[:80])
-        if path == pdf or "receipt" in path:
-            assert content.startswith(b"%PDF")
-        return response.getheader("Set-Cookie", "").split(";")[0], content, (time.perf_counter() - before) * 1000
-
     def phase(name, path, cookie="", user=None, count=1, parallel=1):
         samples = []
         done = threading.Event()
 
         def sample():
             while not done.is_set():
-                samples.append(measure())
+                samples.append(measure(master))
                 done.wait(0.02)
 
         thread = threading.Thread(target=sample)
         thread.start()
         try:
             with concurrent.futures.ThreadPoolExecutor(parallel) as pool:
-                results = list(pool.map(lambda _: call(path, cookie, user), range(count)))
+                results = list(pool.map(lambda _: call(address, env, pdf, path, cookie, user), range(count)))
         finally:
             done.set()
             thread.join()
         time.sleep(0.3)
-        stable = measure()
+        stable = measure(master)
         peak = list(map(max, zip(*samples, stable)))
         elapsed = [round(r[2], 1) for r in results]
         rows.append([name, *stable[:3], *peak, elapsed])
@@ -254,7 +256,7 @@ def benchmark(root, env, args):
                 raise RuntimeError("Gunicorn startup failed")
             time.sleep(0.03)
         time.sleep(0.3)
-        rows.append(["boot", *measure()[:3], *measure(), [round((time.perf_counter() - start) * 1000)]])
+        rows.append(["boot", *measure(master)[:3], *measure(master), [round((time.perf_counter() - start) * 1000)]])
         _, status = phase("orm", "/_profile")
         student, _ = phase("login", "/user/login", user="test0")
         phase("catalog", "/course/explore", student)
@@ -270,14 +272,14 @@ def benchmark(root, env, args):
         phase("roster", "/course/RAM/admin/enrollments", admin)
         print(
             json.dumps(
-                dict(
-                    sha=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-                    python=sys.version,
-                    os=platform.platform(),
-                    status=json.loads(status),
-                    rows=rows,
-                    dependencies={k: version(k) for k in ("gunicorn", "Flask", "WeasyPrint", "SQLAlchemy", "Pillow")},
-                )
+                {
+                    "sha": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                    "python": sys.version,
+                    "os": platform.platform(),
+                    "status": json.loads(status),
+                    "rows": rows,
+                    "dependencies": {k: version(k) for k in ("gunicorn", "Flask", "WeasyPrint", "SQLAlchemy", "Pillow")},
+                }
             )
         )
     finally:
@@ -300,18 +302,18 @@ def main():
             "def post_fork(server, worker):\n    from now_lms.session_config import reset_connections_after_fork\n"
             "    reset_connections_after_fork(server, worker)\n"
         )
-        env = dict(
-            PATH=os.environ["PATH"],
-            HOME=td,
-            TMPDIR=td,
-            LOG_LEVEL="ERROR",
-            PYTHONHASHSEED="0",
-            DATABASE_URL="sqlite:///" + str(root / "bench.db"),
-            SECRET_KEY=secrets.token_hex(32),
-            ADMIN_PSWD=secrets.token_hex(16),
-            PYTHONPATH=td,
-            LANG="C.UTF-8",
-        )
+        env = {
+            "PATH": os.environ["PATH"],
+            "HOME": td,
+            "TMPDIR": td,
+            "LOG_LEVEL": "ERROR",
+            "PYTHONHASHSEED": "0",
+            "DATABASE_URL": "sqlite:///" + str(root / "bench.db"),
+            "SECRET_KEY": secrets.token_hex(32),
+            "ADMIN_PSWD": secrets.token_hex(16),
+            "PYTHONPATH": td,
+            "LANG": "C.UTF-8",
+        }
         subprocess.run([sys.executable, "-c", "import bench; bench.seed()"], cwd=root, env=env, check=True, stdout=sys.stderr)
         if args.trace:
             subprocess.run([sys.executable, "-c", "import bench; bench.trace()"], cwd=root, env=env, check=True)

@@ -48,6 +48,15 @@ def upgrade():
                 batch_op.add_column(sa.Column("cursos_snapshot", sa.Text(), nullable=True))
 
 
+def _drop_program_keys(inspector):
+    """MySQL requires dropping program foreign keys before their indexes."""
+    for fk in inspector.get_foreign_keys("pago"):
+        columns = [*(fk.get("constrained_columns") or []), *(fk.get("referred_columns") or [])]
+        references = {str(value).lower() for value in [fk.get("referred_table"), *columns]}
+        if "programa" in references and fk.get("name"):
+            op.drop_constraint(fk["name"], "pago", type_="foreignkey")
+
+
 def downgrade():
     """Revert the schema changes."""
     conn = op.get_bind()
@@ -63,24 +72,7 @@ def downgrade():
     if "pago" in existing_tables:
         columns = [col["name"] for col in inspector.get_columns("pago")]
 
-        # 1. Drop any foreign key constraints pointing to/from programa in MySQL FIRST
-        # If we drop the index before dropping the foreign key, MySQL raises an error.
-        try:
-            fks = inspector.get_foreign_keys("pago")
-            for fk in fks:
-                is_target = False
-                referred = str(fk.get("referred_table") or "").lower()
-                if referred == "programa":
-                    is_target = True
-                elif "programa" in [str(c).lower() for c in fk.get("constrained_columns" or [])]:
-                    is_target = True
-                elif "programa" in [str(c).lower() for c in fk.get("referred_columns" or [])]:
-                    is_target = True
-
-                if is_target and fk.get("name"):
-                    op.drop_constraint(fk["name"], "pago", type_="foreignkey")
-        except Exception:
-            pass
+        _drop_program_keys(inspector)
 
         # 2. Now drop the index safely
         indexes = [idx["name"] for idx in inspector.get_indexes("pago")]
